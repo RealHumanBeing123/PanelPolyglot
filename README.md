@@ -18,6 +18,22 @@ Windows app that reads the text in a manga / comic / webtoon page, **wipes the o
 | Ollama (local AI) | install Ollama, `ollama pull qwen2.5:7b`; best offline quality, also picks the font mood |
 | Opus-MT (offline) | `npm run fetch-models` once |
 
+## Keyboard shortcuts
+V select tool 
+
+B brush (drawing tool)
+
+E eraser
+
+X switches the brush between black and white
+
+] makes the brush 5 smaller, and [ makes it 5 larger.
+
+Ctrl+Z undoes the last brush stroke, ctrl+y redoes it.
+
+Delete/Backspace removes the selected text box.
+
+Ctrl+O opens an image, Ctrl+S saves it.
 
 ## Screenshots
 

@@ -1,0 +1,90 @@
+// OCR through the OCR.space web API. Long pages are cut into overlapping tiles so each piece stays
+// under the free 1 MB limit and the engine sees the text at a good size.
+import { dedupeLines, guessOrientation } from "./grouping";
+import type { OcrLine, Settings } from "./types";
+
+export interface Api {
+  ocrSpace(args: { apiKey: string; language: string; engine: string; image: string }): Promise<any>;
+  translateDeepL(args: { apiKey: string; texts: string[]; source: string; target: string }): Promise<string[]>;
+  translateMyMemory(args: { text: string; source: string; target: string; email: string }): Promise<string>;
+  ollama(args: { url: string; model: string; system: string; prompt: string }): Promise<string>;
+  getSettings(): Promise<Partial<Settings>>;
+  saveSettings(s: Settings): Promise<void>;
+  openImages(): Promise<{ name: string; data: Uint8Array; mime: string }[]>;
+  saveFile(args: { name: string; data: Uint8Array; filters: { name: string; extensions: string[] }[] }): Promise<string | null>;
+  saveFolder(args: { files: { name: string; data: Uint8Array }[] }): Promise<string | null>;
+  resourcesInfo(): Promise<{ tessdata: boolean; models: boolean; base: string }>;
+}
+declare global { interface Window { api: Api } }
+
+const MAX_BYTES = 950_000;
+
+async function canvasToJpeg(c: HTMLCanvasElement): Promise<{ dataUrl: string; scale: number }> {
+  let scale = 1;
+  let cur = c;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    for (const q of [0.9, 0.8, 0.7, 0.6, 0.5]) {
+      const url = cur.toDataURL("image/jpeg", q);
+      if ((url.length * 3) / 4 <= MAX_BYTES) return { dataUrl: url, scale };
+    }
+    scale *= 0.8;
+    const n = document.createElement("canvas");
+    n.width = Math.max(50, Math.round(c.width * scale));
+    n.height = Math.max(50, Math.round(c.height * scale));
+    n.getContext("2d")!.drawImage(c, 0, 0, n.width, n.height);
+    cur = n;
+  }
+  return { dataUrl: cur.toDataURL("image/jpeg", 0.4), scale };
+}
+
+/** Parses OCR.space's "TextOverlay" into plain lines (exported for testing). */
+export function parseOverlay(result: any, dx: number, dy: number, scale: number): OcrLine[] {
+  const out: OcrLine[] = [];
+  for (const pr of result?.ParsedResults ?? []) {
+    for (const ln of pr?.TextOverlay?.Lines ?? []) {
+      const words: any[] = ln.Words ?? [];
+      if (!words.length) continue;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const w of words) {
+        x0 = Math.min(x0, w.Left); y0 = Math.min(y0, w.Top);
+        x1 = Math.max(x1, w.Left + w.Width); y1 = Math.max(y1, w.Top + w.Height);
+      }
+      const box = { x: x0 / scale + dx, y: y0 / scale + dy, w: (x1 - x0) / scale, h: (y1 - y0) / scale };
+      const text = String(ln.LineText ?? words.map((w) => w.WordText).join(" "));
+      out.push({ text, box, orient: guessOrientation(box, text) });
+    }
+  }
+  return out;
+}
+
+export async function ocrWithOcrSpace(
+  page: HTMLCanvasElement,
+  s: Settings,
+  api: Api,
+  progress: (m: string) => void,
+): Promise<OcrLine[]> {
+  const tileH = Math.max(600, s.tileHeight);
+  const overlap = Math.round(tileH * 0.08);
+  const tiles: { y: number; h: number }[] = [];
+  if (page.height <= tileH * 1.3) tiles.push({ y: 0, h: page.height });
+  else for (let y = 0; y < page.height; y += tileH - overlap) { tiles.push({ y, h: Math.min(tileH, page.height - y) }); if (y + tileH >= page.height) break; }
+
+  const all: OcrLine[] = [];
+  for (let i = 0; i < tiles.length; i++) {
+    const t = tiles[i]!;
+    progress(tiles.length > 1 ? `Reading text (part ${i + 1}/${tiles.length})…` : "Reading text…");
+    const c = document.createElement("canvas");
+    c.width = page.width; c.height = t.h;
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(page, 0, t.y, page.width, t.h, 0, 0, page.width, t.h);
+    const { dataUrl, scale } = await canvasToJpeg(c);
+    const res = await api.ocrSpace({ apiKey: s.ocrSpaceKey || "helloworld", language: s.sourceLang, engine: s.ocrEngine, image: dataUrl });
+    if (res?.IsErroredOnProcessing) {
+      const msg = Array.isArray(res.ErrorMessage) ? res.ErrorMessage.join(" ") : String(res.ErrorMessage ?? "OCR failed");
+      throw new Error(`OCR.space: ${msg}`);
+    }
+    all.push(...parseOverlay(res, 0, t.y, scale));
+  }
+  return dedupeLines(all);
+}

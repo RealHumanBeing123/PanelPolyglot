@@ -21,11 +21,13 @@ Windows app that reads the text in a manga / comic / webtoon page, **wipes the o
 
 ## Screenshots
 
-<img width="1920" height="1049" alt="PP1" src="https://github.com/user-attachments/assets/81c8f24c-7a1b-4792-a22d-01626faadadf" />
+<img width="1920" height="1050" alt="pp1" src="https://github.com/user-attachments/assets/245c1b20-f8d2-4432-b01d-1a47790d4a74" />
 
-<img width="475" height="538" alt="pp2" src="https://github.com/user-attachments/assets/d6b166b2-e498-4893-880e-cea8af494278" />
+<img width="480" height="599" alt="pp2" src="https://github.com/user-attachments/assets/ae6f5c17-633e-4726-812d-54eed592457b" />
 
-<img width="847" height="832" alt="pp3" src="https://github.com/user-attachments/assets/d46da371-4e9d-4cfa-a1cb-4f31d834533d" />
+<img width="257" height="445" alt="pp3" src="https://github.com/user-attachments/assets/171e13b9-d764-4d45-8db3-6f7c5f70c123" />
+
+<img width="333" height="368" alt="pp4" src="https://github.com/user-attachments/assets/30e8c71a-8602-4209-9bd1-9481812f0933" />
 
 ## Run it
 ```

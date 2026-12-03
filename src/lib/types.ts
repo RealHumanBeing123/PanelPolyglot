@@ -52,6 +52,7 @@ export interface Settings {
   ollamaModel: string;
   myMemoryEmail: string;
   autoClean: boolean;
+  theme: "light" | "dark" | "system";
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -67,4 +68,5 @@ export const DEFAULT_SETTINGS: Settings = {
   ollamaModel: "qwen2.5:7b",
   myMemoryEmail: "",
   autoClean: true,
+  theme: "light",
 };

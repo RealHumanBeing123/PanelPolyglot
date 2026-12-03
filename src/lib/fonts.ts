@@ -16,8 +16,6 @@ import "@fontsource/patrick-hand/latin-400.css";
 import "@fontsource/permanent-marker/latin-400.css";
 import "@fontsource/schoolbell/latin-400.css";
 import "@fontsource/shadows-into-light/latin-400.css";
-import "@fontsource/space-grotesk/latin-400.css";
-import "@fontsource/space-grotesk/latin-700.css";
 import "@fontsource/special-elite/latin-400.css";
 
 export interface FontDef { label: string; family: string; weight: number }

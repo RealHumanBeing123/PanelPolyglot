@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { applyTheme } from "../lib/theme";
 import type { Settings } from "../lib/types";
 
 interface Props { settings: Settings; onSave(s: Settings): void; onClose(): void }
@@ -8,10 +9,11 @@ export function SettingsDialog({ settings, onSave, onClose }: Props) {
   const [info, setInfo] = useState<{ tessdata: boolean; models: boolean; base: string } | null>(null);
   useEffect(() => { window.api.resourcesInfo().then(setInfo).catch(() => setInfo(null)); }, []);
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS((o) => ({ ...o, [k]: v }));
+  const close = () => { applyTheme(settings.theme); onClose(); }; // undo the live preview if cancelled
   const offlineOcr = s.ocrProvider === "tesseract", offlineTr = s.translateProvider === "opusmt";
 
   return (
-    <div className="modal-bg" onPointerDown={onClose}>
+    <div className="modal-bg" onPointerDown={close}>
       <div className="modal" onPointerDown={(e) => e.stopPropagation()}>
         <h2>Settings</h2>
 
@@ -82,6 +84,16 @@ export function SettingsDialog({ settings, onSave, onClose }: Props) {
           <label style={{ display: "flex", gap: 8 }}><input type="checkbox" checked={s.autoClean} onChange={(e) => set("autoClean", e.target.checked)} /> Automatically wipe the old text after scanning</label>
         </div>
 
+        <h3>Appearance</h3>
+        <div className="form">
+          <label htmlFor="pp-theme">Theme</label>
+          <select id="pp-theme" className="field" value={s.theme} onChange={(e) => { const t = e.target.value as Settings["theme"]; set("theme", t); applyTheme(t); }}>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+            <option value="system">Match Windows</option>
+          </select>
+        </div>
+
         {(offlineOcr || offlineTr) && (
           <>
             <h3>Offline files</h3>
@@ -93,8 +105,8 @@ export function SettingsDialog({ settings, onSave, onClose }: Props) {
         )}
 
         <div className="row" style={{ justifyContent: "flex-end", marginTop: 20 }}>
-          <button className="btn secondary" onClick={onClose}>Cancel</button>
-          <button className="btn" onClick={() => onSave(s)}>Save</button>
+          <button className="btn secondary" onClick={close}>Cancel</button>
+          <button className="btn primary" onClick={() => onSave(s)}>Save settings</button>
         </div>
       </div>
     </div>

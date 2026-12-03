@@ -8,6 +8,7 @@ Windows app that reads the text in a manga / comic / webtoon page, **wipes the o
 - **Fits text to the bubble.** The box grows to the bubble outline, the font size is chosen to fill it.
 - **Word-style text boxes.** Drag to move; 8 handles (sides and corners) to resize, Shift keeps proportions; round handle to rotate (Shift snaps to 15°); double-click to type on the image.
 - **Styling.** 15 mood fonts (picked automatically from the wording, punctuation and lettering size), size, fit-to-box, bold / italic / underline, black or white text, black or white outline with adjustable thickness.
+- Light, Dark or "Match Windows" theme (Settings → Appearance).
 - Multi-page: reorder, save one page, export a folder or a ZIP. Undo/redo, Show original (O).
 
 ## Translators

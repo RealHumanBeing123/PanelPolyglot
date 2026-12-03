@@ -2,8 +2,10 @@ import JSZip from "jszip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Stage, type Tool } from "./components/Stage";
+import { Icon } from "./components/Icon";
 import { TextPanel } from "./components/TextPanel";
 import { ensureFonts } from "./lib/fonts";
+import { applyTheme, followSystem } from "./lib/theme";
 import { analyzePage, cleanBox, resetWork, uid } from "./lib/pipeline";
 import { drawItem, fitFontSize } from "./lib/render";
 import { DEFAULT_SETTINGS, type Page, type Settings, type TextItem } from "./lib/types";
@@ -43,6 +45,7 @@ export default function App() {
   const [fmt, setFmt] = useState<"png" | "jpeg" | "webp">("png");
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [showSettings, setShowSettings] = useState(false);
+  const [showKeys, setShowKeys] = useState(false);
   const [fontsReady, setFontsReady] = useState(0);
   const [, force] = useState(0);
   const redo = useRef<Map<string, Snap[]>>(new Map());
@@ -53,6 +56,8 @@ export default function App() {
   const rerender = () => force((n) => n + 1);
 
   useEffect(() => { window.api.getSettings().then((s) => setSettings({ ...DEFAULT_SETTINGS, ...s })); ensureFonts().then(() => setFontsReady((n) => n + 1)); }, []);
+
+  useEffect(() => { applyTheme(settings.theme); return followSystem(settings.theme); }, [settings.theme]);
 
   // ---- undo / redo (text box edits and brush strokes share one history) ----
   const snapOf = (p: Page, kind: "items" | "paint"): Snap => ({
@@ -124,6 +129,7 @@ export default function App() {
       (p.undo as unknown as Snap[]).length = 0;
       p.items = items; p.analyzed = true;
       setPages((ps) => [...ps]);
+      if (items[0]) setSelId(items[0].id);
       if (!items.length) setErr("No text was found. If the text is there, try another OCR engine or language in Settings.");
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
     finally { scanRunning.current = false; setBusy(""); }
@@ -219,6 +225,7 @@ export default function App() {
     else if (k === "[") setBrushSize((b) => Math.max(1, b - 5));
     else if (k === "]") setBrushSize((b) => Math.min(500, b + 5));
     else if (k === "o") setShowOriginal((v) => !v);
+    else if (k === "t") addBox();
     else if ((k === "delete" || k === "backspace") && selId) { e.preventDefault(); deleteItem(selId); }
     else if (k === "escape") { setSelId(null); setEditingId(null); }
   };
@@ -229,99 +236,153 @@ export default function App() {
     if (!u) { const c = document.createElement("canvas"); const k = 160 / Math.max(p.w, p.h); c.width = Math.max(1, p.w * k); c.height = Math.max(1, p.h * k); c.getContext("2d")!.drawImage(p.orig, 0, 0, c.width, c.height); u = c.toDataURL("image/jpeg", 0.7); thumbs.current.set(p.id, u); }
     return u;
   };
-  const badge = useMemo(() => `${settings.ocrProvider === "tesseract" ? "Offline OCR" : "OCR.space"} · ${{ deepl: "DeepL", mymemory: "MyMemory", ollama: "Local AI", opusmt: "Offline translator" }[settings.translateProvider]}`, [settings]);
+  const readerName = settings.ocrProvider === "tesseract" ? "Offline (Tesseract)" : "OCR.space";
+  const translatorName = { deepl: "DeepL", mymemory: "MyMemory", ollama: "Ollama (local AI)", opusmt: "Offline (Opus-MT)" }[settings.translateProvider];
   const painting = tool !== "select";
+  const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "es"}`;
+  const TOOLS = [["select", "V", "Select and edit text"], ["brush", "B", "Brush"], ["eraser", "E", "Eraser (paints the original back)"]] as const;
 
   return (
     <div className="app">
-      {hideUi && <button className="hide-btn" onClick={() => setHideUi(false)}>Show menus (H)</button>}
+      {hideUi && <button className="hide-btn" onClick={() => setHideUi(false)}>Show panels (H)</button>}
       {!hideUi && (
-        <header className="row header">
-          <h1 className="title">PanelPolyglot</h1>
-          <span className="badge">{badge}</span>
-          <div className="row spacer">
-            <button className="btn" onClick={openImages}>Open images</button>
-            <button className="btn secondary" disabled={!page || !!busy} onClick={() => page && scan(page)}>Re-scan</button>
-            <button className="btn secondary" disabled={!page} onClick={addBox}>Add text box</button>
-            <select className="field" value={fmt} onChange={(e) => setFmt(e.target.value as typeof fmt)} aria-label="Save format"><option value="png">.png</option><option value="jpeg">.jpg</option><option value="webp">.webp</option></select>
-            <button className="btn secondary" disabled={!page} onClick={save}>Save image</button>
-            <button className="btn secondary" disabled={pages.length < 2 || !!busy} onClick={exportAll}>Export all (folder)</button>
-            <button className="btn secondary" disabled={pages.length < 2 || !!busy} onClick={exportZip}>ZIP</button>
-            <button className="btn secondary" onClick={() => setShowSettings(true)}>Settings</button>
-          </div>
+        <header className="appbar">
+          <div className="brand"><span className="seal" aria-hidden="true">訳</span><h1>PanelPolyglot</h1></div>
+          <span className="vsep" />
+          <button className="btn primary" onClick={openImages} title="Open images (Ctrl+O)"><Icon name="open" />Open images</button>
+          <button className="btn" disabled={!page || !!busy} onClick={() => page && scan(page)} title="Read and translate this page again"><Icon name="rescan" />Re-scan page</button>
+          <div className="grow" />
+          <label className="inline">Save as
+            <select className="field sm" value={fmt} onChange={(e) => setFmt(e.target.value as typeof fmt)}><option value="png">PNG</option><option value="jpeg">JPG</option><option value="webp">WebP</option></select>
+          </label>
+          <button className="btn" disabled={!page} onClick={save} title="Save image (Ctrl+S)"><Icon name="save" />Save image</button>
+          <button className="btn" disabled={pages.length < 2 || !!busy} onClick={exportAll}>Export folder</button>
+          <button className="btn" disabled={pages.length < 2 || !!busy} onClick={exportZip}>Export ZIP</button>
+          <span className="vsep" />
+          <button className="btn icon" onClick={() => setShowSettings(true)} title="Settings" aria-label="Settings"><Icon name="sliders" /></button>
         </header>
       )}
 
-      {page && !hideUi && (
-        <div className="row toolbar">
-          {(["select", "brush", "eraser"] as Tool[]).map((t) => (
-            <button key={t} className={`btn sm ${tool === t ? "" : "secondary"}`} onClick={() => setTool(t)}>{t === "select" ? "Select / Edit text" : t === "brush" ? "Brush" : "Eraser (restore)"}</button>
-          ))}
-          <span className="sep" /><span className="muted">Colour</span>
-          {(["white", "black"] as const).map((c) => (
-            <button key={c} aria-label={`${c} brush`} className={`swatch ${brushColor === c ? "on" : ""}`} style={{ background: c }} onClick={() => { setBrushColor(c); setTool("brush"); }} />
-          ))}
-          <label className="row muted" style={{ gap: 8 }}>Size
-            <input type="range" min={2} max={200} value={brushSize} onChange={(e) => setBrushSize(Number(e.target.value))} style={{ width: 140 }} />
-            <input className="field sm" type="number" min={1} max={500} value={brushSize} style={{ width: 64 }} onChange={(e) => setBrushSize(Math.max(1, Number(e.target.value) || 1))} />
-          </label>
-          <button className="btn sm secondary" onClick={undo}>Undo</button>
-          <button className="btn sm secondary" onClick={redoStep}>Redo</button>
-          <button className="btn sm secondary" onClick={recleanAll} title="Wipe the original text under every box again">Re-clean all</button>
-          <span className="sep" />
-          <button className={`btn sm ${showOriginal ? "" : "secondary"}`} onClick={() => setShowOriginal((v) => !v)} title="Hold O to compare">Show original</button>
-          <select className="field sm" value={String(zoom)} onChange={(e) => setZoom(e.target.value === "fit" ? "fit" : Number(e.target.value))}>
-            <option value="fit">Fit width</option><option value="0.5">50%</option><option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option>
-          </select>
-          <span className="spacer muted" style={{ fontSize: 12 }} title="Ctrl+O open · Ctrl+S save · Ctrl+Z / Ctrl+Y undo / redo · Delete removes the selected box">Keys: V select · B brush · E eraser · X colour · [ ] size · O original · H hide menus</span>
-        </div>
-      )}
+      <div className="work">
+        {!hideUi && (
+          <nav className="rail" aria-label="Tools">
+            {TOOLS.map(([t, key, label]) => (
+              <button key={t} className={`tool ${tool === t ? "on" : ""}`} disabled={!page} title={`${label} (${key})`} aria-label={label} aria-pressed={tool === t} onClick={() => setTool(t)}><Icon name={t} /></button>
+            ))}
+            <span className="hsep" />
+            <button className="tool" disabled={!page} title="Add text box (T)" aria-label="Add text box" onClick={addBox}><Icon name="textbox" /></button>
+          </nav>
+        )}
 
-      <div className="body">
         {pages.length > 0 && !hideUi && (
-          <aside className="pages">
-            <div className="panel-title">Pages ({pages.length})</div>
+          <aside className="pages" aria-label="Pages">
+            <div className="head"><span>Pages</span><span className="n">{pages.length}</span></div>
             <div className="pages-list">
               {pages.map((p, i) => (
-                <div key={p.id} className={`page-card ${curId === p.id ? "on" : ""}`} draggable onDragStart={() => (dragId.current = p.id)} onDragOver={(e) => e.preventDefault()} onDrop={() => reorder(dragId.current, p.id)} onClick={() => switchTo(p.id)}>
-                  <div className="meta"><span>#{i + 1}</span><button className="link" aria-label={`Remove ${p.name}`} onClick={(e) => { e.stopPropagation(); removePage(p.id); }}>✕</button></div>
-                  <img src={thumb(p)} alt={p.name} draggable={false} />
-                  <div className="name" title={p.name}>{p.name}</div>
+                <div key={p.id} className={`thumb ${curId === p.id ? "on" : ""}`} draggable onDragStart={() => (dragId.current = p.id)} onDragOver={(e) => e.preventDefault()} onDrop={() => reorder(dragId.current, p.id)} onClick={() => switchTo(p.id)}>
+                  <div className="frame">
+                    <img src={thumb(p)} alt="" draggable={false} />
+                    <span className="no">{i + 1}</span>
+                    <button className="x" aria-label={`Remove ${p.name}`} onClick={(e) => { e.stopPropagation(); removePage(p.id); }}>✕</button>
+                  </div>
+                  <div className="cap">
+                    <span className="nm" title={p.name}>{p.name}</span>
+                    <span className="ct">{curId === p.id && busy ? "Scanning…" : p.items.length ? count(p.items.length, "box") : p.analyzed ? "No text found" : "Not scanned"}</span>
+                  </div>
                 </div>
               ))}
             </div>
-            <div className="footnote">Drag to reorder. Exports are numbered 001, 002, 003…</div>
+            <div className="foot">Drag to reorder. Exports are numbered 001, 002, 003…</div>
           </aside>
         )}
 
-        <main className="main" onPointerDown={() => { setSelId(null); }}>
-          {!page ? (
-            <button className="drop" onClick={openImages}>
-              <div className="big">Open an image</div>
-              <div style={{ marginTop: 8, fontSize: 14 }}>Text is read, translated to English, wiped from the picture and re-lettered.</div>
-            </button>
-          ) : (
-            <div onPointerDown={(e) => e.stopPropagation()} style={{ position: "relative", width: zoom === "fit" ? "100%" : undefined, maxWidth: zoom === "fit" ? 1100 : undefined, flexShrink: 0 }}>
-              <Stage
-                page={page} zoom={zoom} tool={tool} brushColor={brushColor} brushSize={brushSize}
-                selId={selId} editingId={editingId} showOriginal={showOriginal} fontsReady={fontsReady}
-                onSelect={setSelId} onEdit={setEditingId} onPatch={patchItem} onBegin={begin}
-              />
-              {busy && <div className="busy"><span>{busy}</span></div>}
+        <div className="center">
+          {page && !hideUi && (
+            <div className="optbar">
+              <button className="btn icon" onClick={undo} title="Undo (Ctrl+Z)" aria-label="Undo"><Icon name="undo" /></button>
+              <button className="btn icon" onClick={redoStep} title="Redo (Ctrl+Y)" aria-label="Redo"><Icon name="redo" /></button>
+              <span className="vsep" />
+              {tool === "select" ? (
+                <button className="btn" onClick={recleanAll} title="Wipe the original text under every box again"><Icon name="broom" />Re-clean all text</button>
+              ) : (
+                <>
+                  {tool === "brush" && (
+                    <span className="swatches" role="group" aria-label="Brush colour">
+                      {(["white", "black"] as const).map((c) => (
+                        <button key={c} className={`swatch ${brushColor === c ? "on" : ""}`} aria-label={`${c} brush`} aria-pressed={brushColor === c} style={{ background: c }} onClick={() => setBrushColor(c)} />
+                      ))}
+                    </span>
+                  )}
+                  <label className="inline">Size
+                    <input type="range" min={2} max={200} value={brushSize} onChange={(e) => setBrushSize(Number(e.target.value))} style={{ width: 150 }} />
+                    <input className="field sm" type="number" min={1} max={500} value={brushSize} style={{ width: 64 }} onChange={(e) => setBrushSize(Math.max(1, Number(e.target.value) || 1))} />
+                  </label>
+                  {tool === "eraser" && <span className="muted">Paints the original picture back.</span>}
+                </>
+              )}
+              <div className="grow" />
+              <button className="btn" aria-pressed={showOriginal} onClick={() => setShowOriginal((v) => !v)} title="Compare with the untouched page (O)"><Icon name="eye" />Original</button>
+              <select className="field sm" aria-label="Zoom" value={String(zoom)} onChange={(e) => setZoom(e.target.value === "fit" ? "fit" : Number(e.target.value))}>
+                <option value="fit">Fit width</option><option value="0.5">50%</option><option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option>
+              </select>
             </div>
           )}
-        </main>
+
+          <main className="canvas" onPointerDown={() => setSelId(null)}>
+            {!page ? (
+              <div className="empty">
+                <span className="seal" aria-hidden="true">訳</span>
+                <h2>Open pages to translate</h2>
+                <p>Choose one or more PNG, JPG or WebP pages. Each page is read, cleaned and re-lettered as soon as you open it.</p>
+                <button className="btn primary" onClick={openImages}><Icon name="open" />Open images</button>
+              </div>
+            ) : (
+              <div onPointerDown={(e) => e.stopPropagation()} style={{ position: "relative", width: zoom === "fit" ? "100%" : undefined, maxWidth: zoom === "fit" ? 1100 : undefined }}>
+                <Stage
+                  page={page} zoom={zoom} tool={tool} brushColor={brushColor} brushSize={brushSize}
+                  selId={selId} editingId={editingId} showOriginal={showOriginal} fontsReady={fontsReady}
+                  onSelect={setSelId} onEdit={setEditingId} onPatch={patchItem} onBegin={begin}
+                />
+                {busy && <div className="busy" role="status"><div className="line" /><div className="msg">{busy}</div></div>}
+              </div>
+            )}
+          </main>
+        </div>
 
         {!hideUi && (
           <TextPanel
             items={page?.items ?? []} selId={selId} err={err}
-            onSelect={setSelId} onPatch={patchItem} onSnap={() => begin("items")} onDelete={deleteItem} onReclean={recleanItem}
+            onSelect={setSelId} onPatch={patchItem} onSnap={() => begin("items")} onDelete={deleteItem} onReclean={recleanItem} onDismiss={() => setErr("")}
           />
         )}
       </div>
 
+      {!hideUi && (
+        <footer className="statusbar">
+          <span className="num">{page ? `${page.w} × ${page.h} px` : "No page open"}</span>
+          {page && <span>{page.items.length === 1 ? "1 text box" : `${page.items.length} text boxes`}</span>}
+          {busy && <span className="live">{busy}</span>}
+          <div className="grow" />
+          <span><span className="k">Reader</span>{readerName}</span>
+          <span><span className="k">Translator</span>{translatorName}</span>
+          <button className="linkbtn" onClick={() => setShowKeys(true)}>Shortcuts</button>
+        </footer>
+      )}
+
       {showSettings && <SettingsDialog settings={settings} onClose={() => setShowSettings(false)} onSave={(s) => { setSettings(s); void window.api.saveSettings(s); setShowSettings(false); }} />}
-      {painting && null}
+      {showKeys && (
+        <div className="modal-bg" onPointerDown={() => setShowKeys(false)}>
+          <div className="modal" style={{ width: 460 }} role="dialog" aria-label="Keyboard shortcuts" onPointerDown={(e) => e.stopPropagation()}>
+            <h2>Keyboard shortcuts</h2>
+            <dl className="keys">
+              {([["V", "Select and edit text"], ["B", "Brush"], ["E", "Eraser"], ["X", "Switch brush colour"], ["[ and ]", "Smaller and larger brush"], ["T", "Add a text box"], ["O", "Show or hide the original page"], ["H", "Hide or show the panels"], ["Delete", "Delete the selected box"], ["Ctrl+O / Ctrl+S", "Open images / Save image"], ["Ctrl+Z / Ctrl+Y", "Undo / Redo"], ["Shift while resizing", "Keep proportions"], ["Shift while rotating", "Snap to 15 degrees"]] as const).map(([k, d]) => (
+                <div key={k} style={{ display: "contents" }}><dt><kbd>{k}</kbd></dt><dd>{d}</dd></div>
+              ))}
+            </dl>
+            <div className="row" style={{ justifyContent: "flex-end", marginTop: 18 }}><button className="btn primary" onClick={() => setShowKeys(false)}>Close</button></div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

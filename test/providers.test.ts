@@ -147,3 +147,32 @@ describe("demo keys", () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+import { classify, exhausted, withFallback } from "../src/lib/fallback";
+describe("retry and fallback", () => {
+  const nap = async () => {};
+  it("classifies errors", () => {
+    expect(classify(new Error("DeepL returned HTTP 456: Quota exceeded"))).toBe("quota");
+    expect(classify(new Error("HTTP 429 Too Many Requests"))).toBe("transient");
+    expect(classify(new Error("fetch failed"))).toBe("transient");
+    expect(classify(new Error("bad key"))).toBe("other");
+  });
+  it("retries a hiccup once on the same service", async () => {
+    const seen: string[] = [];
+    const r = await withFallback({ kind: "translate", primary: "a", backup: "b", sleep: nap }, async (id) => { seen.push(id); if (seen.length === 1) throw new Error("timeout"); return "ok"; });
+    expect(r).toBe("ok"); expect(seen).toEqual(["a", "a"]);
+  });
+  it("moves to the backup on a quota error and remembers it", async () => {
+    exhausted.clear();
+    const seen: string[] = [];
+    const run = async (id: string) => { seen.push(id); if (id === "a") throw new Error("Quota exceeded"); return id; };
+    expect(await withFallback({ kind: "translate", primary: "a", backup: "b", sleep: nap }, run)).toBe("b");
+    expect(await withFallback({ kind: "translate", primary: "a", backup: "b", sleep: nap }, run)).toBe("b");
+    expect(seen).toEqual(["a", "b", "b"]);
+  });
+  it("throws when there is no backup or the backup fails too", async () => {
+    exhausted.clear();
+    await expect(withFallback({ kind: "ocr", primary: "a", backup: "", sleep: nap }, async () => { throw new Error("nope"); })).rejects.toThrow("nope");
+    await expect(withFallback({ kind: "ocr", primary: "a", backup: "b", sleep: nap }, async (id) => { throw new Error("bad " + id); })).rejects.toThrow("bad b");
+  });
+});

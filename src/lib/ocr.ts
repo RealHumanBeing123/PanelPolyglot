@@ -2,6 +2,7 @@
 import { dedupeLines, guessOrientation } from "./grouping";
 import { canvasToJpeg, ocrWithOcrSpace, tilesFor, type Api } from "./ocrspace";
 import { credsFor, isDemoCreds, providerById } from "./providers";
+import { withFallback } from "./fallback";
 import { findTextBlocks } from "./segment";
 import { SRC_CODE } from "./translate";
 import type { RGBA } from "./cleaner";
@@ -69,7 +70,11 @@ async function readOne(page: HTMLCanvasElement, box: Box, s: Settings, api: Api,
 }
 
 /** Reads a whole page. */
-export async function runOcr(page: HTMLCanvasElement, s: Settings, api: Api, progress: (m: string) => void): Promise<OcrLine[]> {
+export function runOcr(page: HTMLCanvasElement, s: Settings, api: Api, progress: (m: string) => void): Promise<OcrLine[]> {
+  return withFallback({ kind: "ocr", primary: s.ocrProvider, backup: s.fallbackOcr }, (id) => runOcrWith(page, { ...s, ocrProvider: id }, api, progress));
+}
+
+async function runOcrWith(page: HTMLCanvasElement, s: Settings, api: Api, progress: (m: string) => void): Promise<OcrLine[]> {
   const id = s.ocrProvider;
   if (id === "tesseract") return (await import("./offline")).ocrOffline(page, s, progress);
   const reg = providerById(id);

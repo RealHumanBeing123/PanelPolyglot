@@ -84,6 +84,9 @@ export interface Settings {
   sfxAuto: boolean;
   /** send the other lines of the page to AI translators (Ollama, Cohere) as context */
   contextAware: boolean;
+  /** a second service to continue with when the chosen one fails or runs out ("" = none) */
+  fallbackOcr: string;
+  fallbackTranslate: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -104,4 +107,6 @@ export const DEFAULT_SETTINGS: Settings = {
   useMemory: true,
   sfxAuto: false,
   contextAware: true,
+  fallbackOcr: "",
+  fallbackTranslate: "",
 };

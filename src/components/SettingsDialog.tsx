@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { providerById } from "../lib/providers";
+import { providerById, usableServices } from "../lib/providers";
 import { applyTheme } from "../lib/theme";
 import type { Settings } from "../lib/types";
 import { ServiceCreds, ServicePicker, UsageOverview, type UsageInfo } from "./ServiceFields";
@@ -69,6 +69,21 @@ export function SettingsDialog({ settings, onSave, onClose, onOpenKnowledge }: P
           <select className="field" value={s.targetLang} onChange={(e) => set("targetLang", e.target.value)}>
             <option value="EN">English</option>
           </select>
+        </div>
+
+        <h3>Backup services</h3>
+        <div className="form">
+          <label htmlFor="pp-fb-ocr">If reading fails</label>
+          <select id="pp-fb-ocr" className="field" value={s.fallbackOcr} onChange={(e) => set("fallbackOcr", e.target.value)}>
+            <option value="">Stop and show the error</option>
+            {usableServices("ocr", s).filter((o) => o.id !== s.ocrProvider).map((o) => <option key={o.id} value={o.id}>Continue with {o.label}</option>)}
+          </select>
+          <label htmlFor="pp-fb-tr">If translating fails</label>
+          <select id="pp-fb-tr" className="field" value={s.fallbackTranslate} onChange={(e) => set("fallbackTranslate", e.target.value)}>
+            <option value="">Stop and show the error</option>
+            {usableServices("translate", s).filter((o) => o.id !== s.translateProvider).map((o) => <option key={o.id} value={o.id}>Continue with {o.label}</option>)}
+          </select>
+          <div className="hint">A short network hiccup is retried once. If the service has run out of its free allowance, the rest of the batch continues with the backup, so a long job is not left half done. Only services with keys filled in are listed.</div>
         </div>
 
         <h3>Consistency</h3>

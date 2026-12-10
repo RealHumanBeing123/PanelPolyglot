@@ -111,3 +111,11 @@ export function meterOf(p: Provider, used: number, limitOverride?: number | null
   return { used, limit, frac: limit ? Math.min(1, used / limit) : 0, left: limit ? Math.max(0, limit - used) : null };
 }
 export const unitWord = (u: Unit, n = 2) => (u === "pages" ? (n === 1 ? "page" : "pages") : u === "characters" ? (n === 1 ? "character" : "characters") : n === 1 ? "call" : "calls");
+
+const LOCAL_LABEL: Record<string, string> = { tesseract: "Offline reader (Tesseract)", mymemory: "MyMemory (free, no key)", ollama: "Local AI (Ollama)", opusmt: "Offline model (Opus-MT)" };
+/** Services that can run right now: the ones built into the app, plus any with keys (or demo keys) filled in. */
+export function usableServices(kind: "ocr" | "translate", s: Settings): { id: string; label: string }[] {
+  const local = (kind === "ocr" ? LOCAL_OCR : LOCAL_TRANSLATE).map((id) => ({ id, label: LOCAL_LABEL[id] ?? id }));
+  const online = (kind === "ocr" ? OCR_PROVIDERS : TRANSLATE_PROVIDERS).filter((p) => isConfigured(p, credsFor(s, p.id)) || (p.id === "ocrspace") || (p.id === "deepl" && !!s.deeplKey)).map((p) => ({ id: p.id, label: p.label }));
+  return [...local, ...online];
+}

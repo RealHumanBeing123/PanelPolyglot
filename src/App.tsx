@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BatchDialog, type BatchOptions } from "./components/BatchDialog";
+import { onFallback } from "./lib/fallback";
 import { expandFile } from "./lib/archive";
 import { canvasBytes, loadPage, renderPageCanvas } from "./lib/pageio";
 import { buildCbz, buildPdf, type OutPage } from "./lib/exporters";
@@ -409,6 +410,8 @@ export default function App() {
 
   // ---- watch a folder ----
   const [showWatch, setShowWatch] = useState(false);
+  const [notice, setNotice] = useState("");
+  useEffect(() => { let t: ReturnType<typeof setTimeout>; const off = onFallback((m) => { setNotice(m); clearTimeout(t); t = setTimeout(() => setNotice(""), 15000); }); return () => { off(); clearTimeout(t); }; }, []);
   const [watch, setWatch] = useState<{ running: boolean; inDir: string; outDir: string; log: WatchLog[]; current: string }>({ running: false, inDir: "", outDir: "", log: [], current: "" });
   const live = useRef({ settings, kb });
   live.current = { settings, kb };
@@ -611,6 +614,7 @@ export default function App() {
           <span className="num">{page ? `${page.w} × ${page.h} px` : "No page open"}</span>
           {page && <span>{page.items.length === 1 ? "1 text box" : `${page.items.length} text boxes`}</span>}
           {busy && <span className="live">{busy}</span>}
+          {notice && <span className="live" role="status">{notice}</span>}
           <div className="grow" />
           <span><span className="k">Reader</span>{readerName}</span>
           <span><span className="k">Translator</span>{translatorName}</span>

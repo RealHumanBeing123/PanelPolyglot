@@ -1,3 +1,4 @@
+import { withFallback } from "./fallback";
 import { applyGlossary, glossaryHint, memoryLookup, normKey, pageContextNote, type Knowledge } from "./knowledge";
 import { credsFor, isDemoCreds, providerById } from "./providers";
 import type { Api } from "./ocrspace";
@@ -52,7 +53,11 @@ export async function translateAll(texts: string[], s: Settings, api: Api, progr
   return out.map((o) => o ?? { text: "" });
 }
 
-async function translateRaw(texts: string[], s: Settings, api: Api, progress: (m: string) => void, offline: Offline | undefined, glossaryNote: string, contextNote = "", notes: string[] = []): Promise<Translated[]> {
+function translateRaw(texts: string[], s: Settings, api: Api, progress: (m: string) => void, offline: Offline | undefined, glossaryNote: string, contextNote = "", notes: string[] = []): Promise<Translated[]> {
+  return withFallback({ kind: "translate", primary: s.translateProvider, backup: s.fallbackTranslate }, (id) => translateWith(texts, { ...s, translateProvider: id }, api, progress, offline, glossaryNote, contextNote, notes));
+}
+
+async function translateWith(texts: string[], s: Settings, api: Api, progress: (m: string) => void, offline: Offline | undefined, glossaryNote: string, contextNote = "", notes: string[] = []): Promise<Translated[]> {
   const target = s.targetLang || "EN";
   const p = s.translateProvider;
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addRevision, applyGlossary, glossaryFromText, glossaryHint, memoryLookup, memoryRecord, normKey, EMPTY_KB, voiceNote, pageContextNote } from "../src/lib/knowledge";
+import { boxWarnings } from "../src/lib/checks";
 import { translateAll } from "../src/lib/translate";
 import { DEFAULT_SETTINGS } from "../src/lib/types";
 
@@ -194,5 +195,19 @@ describe("context and voices", () => {
     await translateAll(["こんにちは", "やあ"], s, api, () => {}, undefined, { kb: { glossary: [], memory: {}, voices: [] }, notes: ["The speaker is Zoro.", ""], context: ["こんにちは", "やあ"] });
     expect(got.notes[0]).toContain("Zoro");
     expect(got.context).toContain("1. こんにちは");
+  });
+});
+
+describe("readability warnings", () => {
+  const mk = (o: any) => ({ id: "a", original: "こんにちは", text: "Hello", size: 30, autoFit: true, ...o }) as any;
+  it("flags tiny and much-smaller text", () => {
+    expect(boxWarnings(mk({ size: 7 }), [], 1000).map((w) => w.kind)).toContain("small");
+    const others = [mk({ id: "b", size: 40 }), mk({ id: "c", size: 42 })];
+    expect(boxWarnings(mk({ size: 18 }), others, 1000).map((w) => w.kind)).toContain("shrunk");
+    expect(boxWarnings(mk({ size: 38 }), others, 1000)).toEqual([]);
+  });
+  it("flags very long translations, ignores empty boxes", () => {
+    expect(boxWarnings(mk({ text: "x".repeat(60) }), [], 1000).map((w) => w.kind)).toContain("long");
+    expect(boxWarnings(mk({ text: "" , size: 5 }), [], 1000)).toEqual([]);
   });
 });

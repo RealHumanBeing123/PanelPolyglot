@@ -1,3 +1,4 @@
+import { boxWarnings } from "../lib/checks";
 import { useRef, useState } from "react";
 import { FONTS } from "../lib/fonts";
 import type { Revision, TextItem } from "../lib/types";
@@ -24,6 +25,7 @@ interface Props {
   onToggleShape(id: string): void;
   onToggleSfx(id: string): void;
   onCompare(id: string): void;
+  pageH: number;
   voiceNames: string[];
   onReorder(fromId: string, toId: string): void;
   onNudge(id: string, dir: -1 | 1): void;
@@ -33,10 +35,11 @@ interface Props {
 const VIA: Record<Revision["via"], string> = { scan: "First translation", edit: "You edited", retranslate: "Translated again", redetect: "Read again", memory: "From memory", restore: "Restored", bulk: "Batch re-run" };
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDelete, onReclean, onDismiss, boxBusy, onRetranslate, onRedetect, onCommit, onRestore, onStyleAll, onToggleShape, onToggleSfx, onCompare, voiceNames, onReorder, onNudge, onExportScript }: Props) {
+export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDelete, onReclean, onDismiss, boxBusy, onRetranslate, onRedetect, onCommit, onRestore, onStyleAll, onToggleShape, onToggleSfx, onCompare, pageH, voiceNames, onReorder, onNudge, onExportScript }: Props) {
   const drag = useRef<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const sel = items.find((i) => i.id === selId) ?? null;
+  const warnsOf = (it: TextItem) => boxWarnings(it, items, pageH);
   const set = (patch: Partial<TextItem>) => { if (sel) { onSnap(); onPatch(sel.id, patch); } };
   const busyHere = !!sel && boxBusy?.id === sel.id;
   const anyBusy = !!boxBusy;
@@ -65,7 +68,7 @@ export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDele
               onDragOver={(e) => { e.preventDefault(); setOver(it.id); }} onDrop={(e) => { e.preventDefault(); if (drag.current) onReorder(drag.current, it.id); drag.current = null; setOver(null); }}>
               <span className="no">{i + 1}</span>
               <span className="txt">
-                <span className="tr">{it.text || <em className="muted">Empty</em>}</span>
+                <span className="tr">{it.text || <em className="muted">Empty</em>}{warnsOf(it).length > 0 && <span className="warn-dot" title={warnsOf(it).map((w) => w.text).join(" ")} role="img" aria-label="Warning: hard to read">!</span>}</span>
                 <span className="src">{it.original || "Added by hand"}</span>
               </span>
             </button>
@@ -81,8 +84,9 @@ export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDele
         ) : (
           <div className="prop-body">
             {sel.original && <div className="orig-box">{sel.original}</div>}
-            <textarea className="field" rows={3} aria-label="Translation" value={sel.text} onFocus={onSnap} onBlur={() => onCommit(sel.id)} onChange={(e) => onPatch(sel.id, { text: e.target.value, edited: true })} />
+            <textarea className="field" rows={3} spellCheck aria-label="Translation" value={sel.text} onFocus={onSnap} onBlur={() => onCommit(sel.id)} onChange={(e) => onPatch(sel.id, { text: e.target.value, edited: true })} />
 
+            {warnsOf(sel).map((w) => <p className="warn-note" role="status" key={w.kind}>{w.text}</p>)}
             <div className="prop-actions tight">
               <button className="btn" disabled={anyBusy || !sel.original.trim()} title={sel.original.trim() ? "Get a fresh translation of the original text (ignores the memory)" : "This box has no original text yet. Use Read again first."} onClick={() => onRetranslate(sel.id)}><Icon name="language" />{busyHere && boxBusy?.what === "translate" ? "Translating…" : "Translate again"}</button>
               <button className="btn" disabled={anyBusy || !sel.original.trim()} title="Translate this box with two services and choose the better one" onClick={() => onCompare(sel.id)}>Compare</button>

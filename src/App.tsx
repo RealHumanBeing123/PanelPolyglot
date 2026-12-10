@@ -559,7 +559,7 @@ export default function App() {
           <TextPanel
             items={page?.items ?? []} selId={selId} err={err}
             onSelect={setSelId} onPatch={patchItem} onSnap={() => begin("items")} onDelete={deleteItem} onReclean={recleanItem} onDismiss={() => setErr("")}
-            boxBusy={boxBusy} onRetranslate={retranslateBox} onRedetect={redetectBox} onCommit={commitText} onRestore={restoreRevision} onStyleAll={applyStyleToAll} onToggleShape={toggleShape} onToggleSfx={toggleSfx} onCompare={setCompareId} voiceNames={kb.voices.map((v) => v.name).filter(Boolean)} onReorder={reorderItems} onNudge={nudgeItemBy} onExportScript={exportScript}
+            boxBusy={boxBusy} onRetranslate={retranslateBox} onRedetect={redetectBox} onCommit={commitText} onRestore={restoreRevision} onStyleAll={applyStyleToAll} onToggleShape={toggleShape} onToggleSfx={toggleSfx} onCompare={setCompareId} pageH={page?.h ?? 0} voiceNames={kb.voices.map((v) => v.name).filter(Boolean)} onReorder={reorderItems} onNudge={nudgeItemBy} onExportScript={exportScript}
           />
         )}
       </div>

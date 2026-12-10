@@ -73,8 +73,8 @@ async function timedFetch(url, init, ms = 90000) {
 }
 
 function registerIpc() {
-  ipcMain.handle("settings:get", () => readSettings());
-  ipcMain.handle("settings:save", (_e, s) => writeSettings(s));
+  ipcMain.handle("settings:get", () => { const s = readSettings(); applySpellLang(s); return s; });
+  ipcMain.handle("settings:save", (_e, s) => { applySpellLang(s); return writeSettings(s); });
 
   ipcMain.handle("ocr:space", async (_e, { apiKey, language, engine, image }) => {
     const form = new FormData();
@@ -219,7 +219,7 @@ app.whenReady().then(() => {
   const win = new BrowserWindow({
     width: 1500, height: 950, minWidth: 1000, minHeight: 650,
     title: "PanelPolyglot", backgroundColor: "#1c1d22", autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, "preload.cjs") },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, spellcheck: true, preload: path.join(__dirname, "preload.cjs") },
   });
   // Only the app itself may be loaded; all internet calls go through the main process above.
   win.webContents.session.webRequest.onBeforeRequest((d, cb) => {

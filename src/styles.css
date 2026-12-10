@@ -290,3 +290,7 @@ textarea.field.mono { font-family: Consolas, "Courier New", monospace; font-size
 .cmp-card p { margin: 0; flex: 1; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cmp-h { font-size: 12px; font-weight: 600; color: var(--muted); }
 .cmp-err { color: var(--danger, #b3261e); font-size: 12px !important; }
+
+/* ---- readability warnings ---- */
+.warn-dot { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-left: 6px; border-radius: 50%; background: var(--warn, #c77700); color: #fff; font-size: 10px; font-weight: 700; vertical-align: 1px; }
+.warn-note { margin: 6px 0 0; padding: 6px 8px; border-radius: 6px; font-size: 12px; background: color-mix(in srgb, var(--warn, #c77700) 14%, transparent); color: var(--ink); }

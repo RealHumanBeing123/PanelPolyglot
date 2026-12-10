@@ -624,7 +624,7 @@ export default function App() {
       )}
       {showWatch && <WatchDialog state={watch} onStart={startWatch} onStop={stopWatch} onClose={() => setShowWatch(false)} />}
       {showKb && <KnowledgeDialog kb={kb} onChange={(n) => setKb(() => n)} onClose={() => setShowKb(false)} />}
-      {showBatch && <BatchDialog pages={pages} runPage={batchPage} onExportFolder={exportAll} onExportZip={exportZip} onExportCbz={() => exportPages("cbz")} onExportPdf={() => exportPages("pdf")} onClose={() => setShowBatch(false)} />}
+      {showBatch && <BatchDialog pages={pages} settings={settings} runPage={batchPage} onExportFolder={exportAll} onExportZip={exportZip} onExportCbz={() => exportPages("cbz")} onExportPdf={() => exportPages("pdf")} onClose={() => setShowBatch(false)} />}
       {showSettings && <SettingsDialog settings={settings} onOpenKnowledge={() => { setShowSettings(false); setShowKb(true); }} onClose={() => setShowSettings(false)} onSave={(s) => { setSettings(s); void window.api.saveSettings(s); setShowSettings(false); }} />}
       {showKeys && (
         <div className="modal-bg" onPointerDown={() => setShowKeys(false)}>

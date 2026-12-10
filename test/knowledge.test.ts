@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addRevision, applyGlossary, glossaryFromText, glossaryHint, memoryLookup, memoryRecord, normKey, EMPTY_KB, voiceNote, pageContextNote } from "../src/lib/knowledge";
+import { describeNeed, estimateBatch } from "../src/lib/estimate";
 import { pagesFromEntries } from "../src/lib/archive";
 import { boxWarnings } from "../src/lib/checks";
 import { translateAll } from "../src/lib/translate";
@@ -237,5 +238,28 @@ describe("exporters", () => {
     const JSZip = (await import("jszip")).default;
     const z = await JSZip.loadAsync(await buildCbz([{ name: "x.png", data: png, mime: "image/png", w: 1, h: 1 }, { name: "x.jpg", data: png, mime: "image/jpeg", w: 1, h: 1 }]));
     expect(Object.keys(z.files)).toEqual(["001.png", "002.jpg"]);
+  });
+});
+
+describe("batch estimate", () => {
+  const pg = (texts: string[], analyzed = true) => ({ analyzed, items: texts.map((t) => ({ original: t })) }) as any;
+  const used = { used: { deepl: 100 }, live: null };
+  it("counts characters against what is left", () => {
+    const s = { ...DEFAULT_SETTINGS, translateProvider: "deepl", ocrProvider: "tesseract" } as any;
+    const [t] = estimateBatch([pg(["abcde", "fghij"])], "translate", s, used).filter((n) => n.what === "translating");
+    expect(t!.need).toBe(10);
+    expect(t!.left).toBe(499900);
+    expect(describeNeed(t!)).toContain("about 10 characters of your 499,900 characters left");
+  });
+  it("warns when it would go over, and says local services are free", () => {
+    const s = { ...DEFAULT_SETTINGS, translateProvider: "deepl", ocrProvider: "tesseract" } as any;
+    const big = estimateBatch([pg(["x".repeat(600000)])], "translate", s, used)[0]!;
+    expect(big.over).toBe(true);
+    expect(describeNeed(estimateBatch([pg(["a"])], "translate", { ...s, translateProvider: "ollama" }, used)[0]!)).toContain("runs on this computer");
+  });
+  it("counts unread pages as reading work", () => {
+    const s = { ...DEFAULT_SETTINGS, translateProvider: "mymemory", ocrProvider: "google_vision" } as any;
+    const r = estimateBatch([pg([], false), pg(["a"])], "translate", s, null).find((n) => n.what === "reading")!;
+    expect(r.need).toBe(1);
   });
 });

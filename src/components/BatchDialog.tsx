@@ -1,6 +1,7 @@
 // Re-run translation (or reading + translation) over many pages in one go, with a progress list, plus export.
-import { useRef, useState } from "react";
-import type { Page } from "../lib/types";
+import { useEffect, useRef, useState } from "react";
+import { describeNeed, estimateBatch, type UsageNow } from "../lib/estimate";
+import type { Page, Settings } from "../lib/types";
 
 export type BatchMode = "translate" | "read";
 export interface BatchOptions { mode: BatchMode; keepEdited: boolean; useMemory: boolean }
@@ -9,6 +10,7 @@ interface Row { id: string; status: Status; detail: string }
 
 interface Props {
   pages: Page[];
+  settings: Settings;
   /** Does the work for one page and says what happened ("12 boxes updated"). Throws on failure. */
   runPage(p: Page, o: BatchOptions, progress: (m: string) => void): Promise<string>;
   onExportFolder(): void;
@@ -20,7 +22,7 @@ interface Props {
 
 const LABEL: Record<Status, string> = { queued: "Waiting", running: "Working…", done: "Done", skipped: "Skipped", error: "Failed" };
 
-export function BatchDialog({ pages, runPage, onExportFolder, onExportZip, onExportCbz, onExportPdf, onClose }: Props) {
+export function BatchDialog({ pages, settings, runPage, onExportFolder, onExportZip, onExportCbz, onExportPdf, onClose }: Props) {
   const [mode, setMode] = useState<BatchMode>("translate");
   const [keepEdited, setKeepEdited] = useState(true);
   const [useMemory, setUseMemory] = useState(false);
@@ -31,7 +33,10 @@ export function BatchDialog({ pages, runPage, onExportFolder, onExportZip, onExp
   const [finished, setFinished] = useState(false);
   const stop = useRef(false);
 
+  const [usage, setUsage] = useState<UsageNow | null>(null);
+  useEffect(() => { window.api.svcUsage({ deeplKey: settings.deeplKey }).then(setUsage).catch(() => setUsage(null)); }, [settings.deeplKey]);
   const chosen = pages.filter((p) => picked.has(p.id));
+  const needs = estimateBatch(chosen, mode, settings, usage);
   const patch = (id: string, r: Partial<Row>) => setRows((o) => ({ ...o, [id]: { ...(o[id] ?? { id, status: "queued", detail: "" }), ...r } }));
   const canStart = !running && chosen.length > 0 && (mode === "translate" || sure);
   const counts = Object.values(rows).reduce((a, r) => ({ ...a, [r.status]: (a[r.status] ?? 0) + 1 }), {} as Partial<Record<Status, number>>);
@@ -97,6 +102,12 @@ export function BatchDialog({ pages, runPage, onExportFolder, onExportZip, onExp
             );
           })}
         </ul>
+
+        {chosen.length > 0 && (
+          <div className="estimate" aria-live="polite">
+            {needs.map((n) => <p key={n.what} className={n.over ? "over" : ""}>{describeNeed(n)}</p>)}
+          </div>
+        )}
 
         <div className="row" style={{ marginTop: 14 }}>
           {running

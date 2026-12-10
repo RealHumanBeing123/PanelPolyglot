@@ -15,6 +15,7 @@ export interface Api {
   saveStore(name: "glossary" | "memory", data: unknown): Promise<void>;
   getSettings(): Promise<Partial<Settings>>;
   saveSettings(s: Settings): Promise<void>;
+  openProject(): Promise<{ name: string; data: Uint8Array } | null>;
   openImages(): Promise<{ name: string; data: Uint8Array; mime: string }[]>;
   saveFile(args: { name: string; data: Uint8Array; filters: { name: string; extensions: string[] }[] }): Promise<string | null>;
   saveFolder(args: { files: { name: string; data: Uint8Array }[] }): Promise<string | null>;

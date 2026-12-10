@@ -80,3 +80,46 @@ describe("history", () => {
     expect(h[29]!.text).toBe("v49");
   });
 });
+
+import { buildProject, cleanItem, parseProject } from "../src/lib/project";
+describe("project file", () => {
+  const page = { name: "001", w: 600, h: 800, analyzed: true, items: [cleanItem({ id: "a", text: "Hi", original: "やあ", colorHex: "#ff0000", history: [{ text: "Hi", at: 1, via: "scan" }] })] };
+  it("round-trips boxes, custom styling and history", () => {
+    const back = parseProject(JSON.stringify(buildProject([page], 0)));
+    expect(back.pages[0]!.items[0]).toMatchObject({ id: "a", text: "Hi", original: "やあ", colorHex: "#ff0000", history: [{ text: "Hi", at: 1, via: "scan" }] });
+    expect(back.pages[0]!.orig).toBe("pages/1-original.png");
+  });
+  it("fills in what an older file is missing", () => {
+    const it = cleanItem({ text: "x" });
+    expect(it).toMatchObject({ font: "neutral", autoFit: true, color: "black", outline: "none", size: 20 });
+  });
+  it("refuses files that are not projects, in plain words", () => {
+    expect(() => parseProject("nope")).toThrow(/not a PanelPolyglot project/);
+    expect(() => parseProject('{"app":"x","pages":[]}')).toThrow(/not a PanelPolyglot project/);
+    expect(() => parseProject(JSON.stringify({ ...buildProject([page], 0), version: 99 }))).toThrow(/newer version/);
+  });
+  it("keeps the current page number inside the page list", () => {
+    expect(parseProject(JSON.stringify({ ...buildProject([page], 0), current: 7 })).current).toBe(0);
+  });
+});
+
+import { moveItem, nudgeItem, scriptToCsv, scriptToText } from "../src/lib/script";
+describe("script export and order", () => {
+  const pages = [{ name: "001", items: [{ original: "やあ", text: 'Hi, "friend"' }, { original: "", text: "Line\nbreak" }] }];
+  it("writes a spreadsheet file with quoting and a BOM", () => {
+    const csv = scriptToCsv(pages);
+    expect(csv.startsWith("﻿Page,Line,Original,Translation\r\n")).toBe(true);
+    expect(csv).toContain('001,1,やあ,"Hi, ""friend"""');
+    expect(csv).toContain('001,2,,"Line\nbreak"');
+  });
+  it("writes readable text", () => {
+    expect(scriptToText(pages)).toBe('=== 001 ===\n1. やあ\n   → Hi, "friend"\n2. (added by hand)\n   → Line\nbreak\n');
+  });
+  it("reorders by drag and by nudging", () => {
+    const xs = [{ id: "a" }, { id: "b" }, { id: "c" }];
+    expect(moveItem(xs, "a", "c").map((x) => x.id)).toEqual(["b", "c", "a"]);
+    expect(moveItem(xs, "c", "a").map((x) => x.id)).toEqual(["c", "a", "b"]);
+    expect(nudgeItem(xs, "b", -1).map((x) => x.id)).toEqual(["b", "a", "c"]);
+    expect(nudgeItem(xs, "a", -1)).toBe(xs);
+  });
+});

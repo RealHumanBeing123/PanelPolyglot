@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import { FONTS } from "../lib/fonts";
 import type { Revision, TextItem } from "../lib/types";
 import { Icon } from "./Icon";
@@ -20,12 +21,17 @@ interface Props {
   onCommit(id: string): void;
   onRestore(id: string, rev: Revision): void;
   onStyleAll(id: string): void;
+  onReorder(fromId: string, toId: string): void;
+  onNudge(id: string, dir: -1 | 1): void;
+  onExportScript(kind: "csv" | "txt"): void;
 }
 
 const VIA: Record<Revision["via"], string> = { scan: "First translation", edit: "You edited", retranslate: "Translated again", redetect: "Read again", memory: "From memory", restore: "Restored", bulk: "Batch re-run" };
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDelete, onReclean, onDismiss, boxBusy, onRetranslate, onRedetect, onCommit, onRestore, onStyleAll }: Props) {
+export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDelete, onReclean, onDismiss, boxBusy, onRetranslate, onRedetect, onCommit, onRestore, onStyleAll, onReorder, onNudge, onExportScript }: Props) {
+  const drag = useRef<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
   const sel = items.find((i) => i.id === selId) ?? null;
   const set = (patch: Partial<TextItem>) => { if (sel) { onSnap(); onPatch(sel.id, patch); } };
   const busyHere = !!sel && boxBusy?.id === sel.id;
@@ -42,10 +48,17 @@ export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDele
       )}
 
       <section className="script" aria-label="Script">
-        <div className="head"><span>Script</span><span className="n">{items.length}</span></div>
+        <div className="head"><span>Script</span>
+          <span className="head-actions">
+            <button className="linkbtn" title="Save every page's original text and translation as a spreadsheet" onClick={() => onExportScript("csv")}>CSV</button>
+            <button className="linkbtn" title="Save every page's original text and translation as a text file" onClick={() => onExportScript("txt")}>TXT</button>
+            <span className="n">{items.length}</span>
+          </span></div>
         <div className="script-list">
           {items.map((it, i) => (
-            <button key={it.id} className={`line-row ${selId === it.id ? "on" : ""}`} onClick={() => onSelect(it.id)}>
+            <button key={it.id} className={`line-row ${selId === it.id ? "on" : ""} ${over === it.id && drag.current !== it.id ? "drop" : ""}`} draggable onClick={() => onSelect(it.id)}
+              onDragStart={() => { drag.current = it.id; }} onDragEnd={() => { drag.current = null; setOver(null); }}
+              onDragOver={(e) => { e.preventDefault(); setOver(it.id); }} onDrop={(e) => { e.preventDefault(); if (drag.current) onReorder(drag.current, it.id); drag.current = null; setOver(null); }}>
               <span className="no">{i + 1}</span>
               <span className="txt">
                 <span className="tr">{it.text || <em className="muted">Empty</em>}</span>
@@ -166,6 +179,10 @@ export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDele
               </div>
             </div>
 
+            <div className="prop-actions tight">
+              <button className="btn" disabled={items.indexOf(sel) <= 0} title="Earlier in the script and reading order" onClick={() => onNudge(sel.id, -1)}>Move up</button>
+              <button className="btn" disabled={items.indexOf(sel) >= items.length - 1} title="Later in the script and reading order" onClick={() => onNudge(sel.id, 1)}>Move down</button>
+            </div>
             <div className="prop-actions">
               <button className="btn" disabled={items.length < 2} title="Copy this box's font, colour, outline and style to every box on the page" onClick={() => onStyleAll(sel.id)}>Apply style to all boxes</button>
             </div>

@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld("api", {
   saveStore: (name, data) => ipcRenderer.invoke("store:save", { name, data }),
   getSettings: () => ipcRenderer.invoke("settings:get"),
   saveSettings: (s) => ipcRenderer.invoke("settings:save", s),
+  openProject: () => ipcRenderer.invoke("file:openProject"),
   openImages: () => ipcRenderer.invoke("file:openImages"),
   saveFile: call("file:save"),
   saveFolder: call("file:saveFolder"),

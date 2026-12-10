@@ -182,6 +182,12 @@ function registerIpc() {
     return r.filePath;
   });
 
+  ipcMain.handle("file:openProject", async (e) => {
+    const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: "Open project", properties: ["openFile"], filters: [{ name: "PanelPolyglot project", extensions: ["ppproj", "zip"] }] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    return { name: path.basename(r.filePaths[0]), data: fs.readFileSync(r.filePaths[0]) };
+  });
+
   ipcMain.handle("file:saveFolder", async (e, { files }) => {
     const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: "Choose a folder for the translated pages", properties: ["openDirectory", "createDirectory"] });
     if (r.canceled || !r.filePaths[0]) return null;

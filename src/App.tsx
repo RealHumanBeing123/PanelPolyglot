@@ -11,6 +11,8 @@ import { applyTheme, followSystem } from "./lib/theme";
 import { addRevision, EMPTY_KB, memoryRecord, type Knowledge } from "./lib/knowledge";
 import { analyzePage, cleanBox, redetectItem, resetWork, retranslateItem, translateTexts, uid } from "./lib/pipeline";
 import { providerById } from "./lib/providers";
+import { buildProject, parseProject } from "./lib/project";
+import { moveItem, nudgeItem, scriptToCsv, scriptToText } from "./lib/script";
 import { drawItem, fitFontSize } from "./lib/render";
 import { DEFAULT_SETTINGS, type Page, type Revision, type Settings, type TextItem } from "./lib/types";
 
@@ -283,6 +285,64 @@ export default function App() {
     return `${changed} of ${todo.length} boxes changed`;
   }
 
+  // ---- script order and export ----
+  const reorderItems = (from: string, to: string) => { begin("items"); setItems((xs) => moveItem(xs, from, to)); };
+  const nudgeItemBy = (id: string, dir: -1 | 1) => { begin("items"); setItems((xs) => nudgeItem(xs, id, dir)); };
+  async function exportScript(kind: "csv" | "txt") {
+    if (!pages.length) return;
+    const body = kind === "csv" ? scriptToCsv(pages) : scriptToText(pages);
+    await window.api.saveFile({ name: `script.${kind}`, data: new TextEncoder().encode(body), filters: [{ name: kind === "csv" ? "Spreadsheet (CSV)" : "Text", extensions: [kind] }] });
+  }
+
+  // ---- projects (.ppproj) ----
+  const pngOf = (c: HTMLCanvasElement) => new Promise<Uint8Array>((res, rej) => c.toBlob(async (b) => (b ? res(new Uint8Array(await b.arrayBuffer())) : rej(new Error("Could not encode a page"))), "image/png"));
+  async function saveProject() {
+    if (!pages.length) return;
+    setBusy("Saving project…"); setErr("");
+    try {
+      const proj = buildProject(pages, pages.findIndex((p) => p.id === curId));
+      const zip = new JSZip();
+      zip.file("project.json", JSON.stringify(proj));
+      for (let i = 0; i < pages.length; i++) {
+        zip.file(proj.pages[i]!.orig, await pngOf(pages[i]!.orig));
+        zip.file(proj.pages[i]!.work, await pngOf(pages[i]!.work));
+      }
+      const data = new Uint8Array(await zip.generateAsync({ type: "uint8array", compression: "STORE" }));
+      await window.api.saveFile({ name: "project.ppproj", data, filters: [{ name: "PanelPolyglot project", extensions: ["ppproj"] }] });
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(""); }
+  }
+  async function openProject() {
+    setErr("");
+    try {
+      const f = await window.api.openProject();
+      if (!f) return;
+      if (pages.length && !window.confirm("Replace the pages that are open with this project?")) return;
+      setBusy("Opening project…");
+      const zip = await JSZip.loadAsync(f.data);
+      const meta = zip.file("project.json");
+      if (!meta) throw new Error("This file is not a PanelPolyglot project (project.json is missing).");
+      const proj = parseProject(await meta.async("string"));
+      const canvasOf = async (path: string, w: number, h: number) => {
+        const entry = zip.file(path);
+        if (!entry) throw new Error(`The project is missing ${path}.`);
+        const bmp = await createImageBitmap(new Blob([await entry.async("uint8array") as BlobPart], { type: "image/png" }));
+        const c = document.createElement("canvas"); c.width = w || bmp.width; c.height = h || bmp.height;
+        c.getContext("2d")!.drawImage(bmp, 0, 0); bmp.close();
+        return c;
+      };
+      const loaded: Page[] = [];
+      for (const pp of proj.pages) {
+        const orig = await canvasOf(pp.orig, pp.w, pp.h), work = await canvasOf(pp.work, pp.w, pp.h);
+        loaded.push({ id: uid(), name: pp.name, w: orig.width, h: orig.height, orig, work, items: pp.items, undo: [], analyzed: pp.analyzed });
+      }
+      redo.current.clear(); thumbs.current.clear();
+      setPages(loaded);
+      const cur = loaded[proj.current] ?? loaded[0];
+      if (cur) switchTo(cur.id, loaded); else setCurId(null);
+      await ensureFonts(); setFontsReady((n) => n + 1);
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(""); }
+  }
+
   // ---- saving ----
   function renderPage(p: Page): HTMLCanvasElement {
     const c = document.createElement("canvas"); c.width = p.w; c.height = p.h;
@@ -325,7 +385,9 @@ export default function App() {
     if (t && ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) && !(e.ctrlKey || e.metaKey)) return;
     if (t?.tagName === "TEXTAREA" && (e.ctrlKey || e.metaKey) && ["z", "y"].includes(e.key.toLowerCase())) return;
     const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
-    if (mod && k === "o") { e.preventDefault(); void openImages(); return; }
+    if (mod && k === "o" && !e.shiftKey) { e.preventDefault(); void openImages(); return; }
+    if (mod && k === "s" && e.shiftKey) { e.preventDefault(); void saveProject(); return; }
+    if (mod && k === "o" && e.shiftKey) { e.preventDefault(); void openProject(); return; }
     if (mod && k === "s") { e.preventDefault(); void save(); return; }
     if (mod && k === "z" && !e.shiftKey) { e.preventDefault(); undo(); return; }
     if (mod && (k === "y" || (k === "z" && e.shiftKey))) { e.preventDefault(); redoStep(); return; }
@@ -364,6 +426,9 @@ export default function App() {
           <div className="brand"><span className="seal" aria-hidden="true">訳</span><h1>PanelPolyglot</h1></div>
           <span className="vsep" />
           <button className="btn primary" onClick={openImages} title="Open images (Ctrl+O)"><Icon name="open" />Open images</button>
+          <button className="btn" onClick={openProject} title="Open a saved project (Ctrl+Shift+O)">Open project</button>
+          <button className="btn" disabled={!pages.length || !!busy} onClick={saveProject} title="Save all pages, boxes and history to one file (Ctrl+Shift+S)">Save project</button>
+          <span className="vsep" />
           <button className="btn" disabled={!page || !!busy} onClick={() => page && scan(page)} title="Read and translate this page again"><Icon name="rescan" />Re-scan page</button>
           <button className="btn" onClick={() => setShowKb(true)} title="Glossary and translation memory"><Icon name="book" />Glossary</button>
           <button className="btn" disabled={!pages.length || !!busy} onClick={() => setShowBatch(true)} title="Re-run many pages and export"><Icon name="batch" />Batch</button>
@@ -469,7 +534,7 @@ export default function App() {
           <TextPanel
             items={page?.items ?? []} selId={selId} err={err}
             onSelect={setSelId} onPatch={patchItem} onSnap={() => begin("items")} onDelete={deleteItem} onReclean={recleanItem} onDismiss={() => setErr("")}
-            boxBusy={boxBusy} onRetranslate={retranslateBox} onRedetect={redetectBox} onCommit={commitText} onRestore={restoreRevision} onStyleAll={applyStyleToAll}
+            boxBusy={boxBusy} onRetranslate={retranslateBox} onRedetect={redetectBox} onCommit={commitText} onRestore={restoreRevision} onStyleAll={applyStyleToAll} onReorder={reorderItems} onNudge={nudgeItemBy} onExportScript={exportScript}
           />
         )}
       </div>
@@ -494,7 +559,7 @@ export default function App() {
           <div className="modal" style={{ width: 460 }} role="dialog" aria-label="Keyboard shortcuts" onPointerDown={(e) => e.stopPropagation()}>
             <h2>Keyboard shortcuts</h2>
             <dl className="keys">
-              {([["V", "Select and edit text"], ["B", "Brush"], ["E", "Eraser"], ["X", "Switch brush colour"], ["[ and ]", "Smaller and larger brush"], ["T", "Add a text box"], ["O", "Show or hide the original page"], ["H", "Hide or show the panels"], ["Delete", "Delete the selected box"], ["Ctrl+O / Ctrl+S", "Open images / Save image"], ["Ctrl+Z / Ctrl+Y", "Undo / Redo"], ["Shift while resizing", "Keep proportions"], ["Shift while rotating", "Snap to 15 degrees"]] as const).map(([k, d]) => (
+              {([["V", "Select and edit text"], ["B", "Brush"], ["E", "Eraser"], ["X", "Switch brush colour"], ["[ and ]", "Smaller and larger brush"], ["T", "Add a text box"], ["O", "Show or hide the original page"], ["H", "Hide or show the panels"], ["Delete", "Delete the selected box"], ["Ctrl+O / Ctrl+S", "Open images / Save image"], ["Ctrl+Shift+O / Ctrl+Shift+S", "Open project / Save project"], ["Ctrl+Z / Ctrl+Y", "Undo / Redo"], ["Shift while resizing", "Keep proportions"], ["Shift while rotating", "Snap to 15 degrees"]] as const).map(([k, d]) => (
                 <div key={k} style={{ display: "contents" }}><dt><kbd>{k}</kbd></dt><dd>{d}</dd></div>
               ))}
             </dl>

@@ -13,6 +13,11 @@ const P: Record<string, string> = {
   sliders: "M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 4.5v5 M9 14.5v5",
   trash: "M5 7h14 M9.5 7V4.5h5V7 M7 7l1 13h8l1-13",
   broom: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z",
+  book: "M5 4.5h10a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z M5 17a3 3 0 0 1 3-3h10",
+  batch: "M4 8l8-4 8 4-8 4z M4 12l8 4 8-4 M4 16l8 4 8-4",
+  scan: "M4 8V5h3 M17 5h3v3 M20 16v3h-3 M7 19H4v-3 M8 12h8",
+  language: "M4 6h9 M8.5 4v2 M6 6c0 3.5 3 6 6 7 M11 6c0 3.5-2.5 5.5-6 7 M13.5 20l4-9 4 9 M14.8 17h5.4",
+  history: "M4 12a8 8 0 1 0 2.6-5.9 M4 4.5V8h3.5 M12 8v4.5l3 1.8",
 };
 
 export type IconName = keyof typeof P;

@@ -1,13 +1,18 @@
 // OCR through the OCR.space web API. Long pages are cut into overlapping tiles so each piece stays
 // under the free 1 MB limit and the engine sees the text at a good size.
 import { dedupeLines, guessOrientation } from "./grouping";
-import type { OcrLine, Settings } from "./types";
+import type { Box, OcrLine, Settings } from "./types";
 
 export interface Api {
   ocrSpace(args: { apiKey: string; language: string; engine: string; image: string }): Promise<any>;
   translateDeepL(args: { apiKey: string; texts: string[]; source: string; target: string }): Promise<string[]>;
   translateMyMemory(args: { text: string; source: string; target: string; email: string }): Promise<string>;
   ollama(args: { url: string; model: string; system: string; prompt: string }): Promise<string>;
+  svcOcr(args: { provider: string; creds: Record<string, string>; image: string; mime: string; lang: string }): Promise<{ lines: { text: string; box?: Box }[]; rel: boolean; demo?: boolean }>;
+  svcTranslate(args: { provider: string; creds: Record<string, string>; texts: string[]; source: string; target: string }): Promise<string[]>;
+  svcUsage(args: { deeplKey?: string }): Promise<{ used: Record<string, number>; live: { deepl?: { used: number; limit: number } } | null; month: string }>;
+  loadStore(name: "glossary" | "memory" | "usage"): Promise<any>;
+  saveStore(name: "glossary" | "memory", data: unknown): Promise<void>;
   getSettings(): Promise<Partial<Settings>>;
   saveSettings(s: Settings): Promise<void>;
   openImages(): Promise<{ name: string; data: Uint8Array; mime: string }[]>;
@@ -19,13 +24,13 @@ declare global { interface Window { api: Api } }
 
 const MAX_BYTES = 950_000;
 
-async function canvasToJpeg(c: HTMLCanvasElement): Promise<{ dataUrl: string; scale: number }> {
+export async function canvasToJpeg(c: HTMLCanvasElement, maxBytes = MAX_BYTES): Promise<{ dataUrl: string; scale: number }> {
   let scale = 1;
   let cur = c;
   for (let attempt = 0; attempt < 8; attempt++) {
     for (const q of [0.9, 0.8, 0.7, 0.6, 0.5]) {
       const url = cur.toDataURL("image/jpeg", q);
-      if ((url.length * 3) / 4 <= MAX_BYTES) return { dataUrl: url, scale };
+      if ((url.length * 3) / 4 <= maxBytes) return { dataUrl: url, scale };
     }
     scale *= 0.8;
     const n = document.createElement("canvas");
@@ -57,17 +62,23 @@ export function parseOverlay(result: any, dx: number, dy: number, scale: number)
   return out;
 }
 
+/** Cuts a tall page into slightly overlapping horizontal strips. */
+export function tilesFor(pageH: number, tileHeight: number): { y: number; h: number }[] {
+  const tileH = Math.max(600, tileHeight);
+  const overlap = Math.round(tileH * 0.08);
+  const tiles: { y: number; h: number }[] = [];
+  if (pageH <= tileH * 1.3) tiles.push({ y: 0, h: pageH });
+  else for (let y = 0; y < pageH; y += tileH - overlap) { tiles.push({ y, h: Math.min(tileH, pageH - y) }); if (y + tileH >= pageH) break; }
+  return tiles;
+}
+
 export async function ocrWithOcrSpace(
   page: HTMLCanvasElement,
   s: Settings,
   api: Api,
   progress: (m: string) => void,
 ): Promise<OcrLine[]> {
-  const tileH = Math.max(600, s.tileHeight);
-  const overlap = Math.round(tileH * 0.08);
-  const tiles: { y: number; h: number }[] = [];
-  if (page.height <= tileH * 1.3) tiles.push({ y: 0, h: page.height });
-  else for (let y = 0; y < page.height; y += tileH - overlap) { tiles.push({ y, h: Math.min(tileH, page.height - y) }); if (y + tileH >= page.height) break; }
+  const tiles = tilesFor(page.height, s.tileHeight);
 
   const all: OcrLine[] = [];
   for (let i = 0; i < tiles.length; i++) {

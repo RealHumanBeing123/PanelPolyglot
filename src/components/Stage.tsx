@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { drawItem, fontCss, layout } from "../lib/render";
+import { drawItem, fontCss, layout, lineHeightOf } from "../lib/render";
 import type { Page, TextItem } from "../lib/types";
 
 export type Tool = "select" | "brush" | "eraser";
@@ -190,7 +190,7 @@ function InlineEditor({ it, scale, onChange, onDone, onBegin }: { it: TextItem; 
       onBlur={onDone}
       onKeyDown={(e) => { if (e.key === "Escape") e.currentTarget.blur(); e.stopPropagation(); }}
       onPointerDown={(e) => e.stopPropagation()}
-      style={{ font: fontCss(it, it.size * scale), lineHeight: 1.15, color: it.color === "black" ? "#000" : "#fff", background: it.color === "black" ? "rgba(255,255,255,.85)" : "rgba(0,0,0,.75)", paddingTop: padTop, paddingLeft: it.w * scale * 0.03, paddingRight: it.w * scale * 0.03 }}
+      style={{ font: fontCss(it, it.size * scale), lineHeight: lineHeightOf(it), color: it.colorHex || (it.color === "black" ? "#000" : "#fff"), background: it.color === "black" ? "rgba(255,255,255,.85)" : "rgba(0,0,0,.75)", paddingTop: padTop, paddingLeft: it.w * scale * 0.03, paddingRight: it.w * scale * 0.03 }}
     />
   );
 }

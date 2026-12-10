@@ -8,6 +8,9 @@ export interface Region { original: string; box: Box; orient: "h" | "v"; lineHei
 
 export type Outline = "none" | "white" | "black";
 
+/** One saved version of a box's translation, so an earlier wording can be brought back. */
+export interface Revision { text: string; at: number; via: "scan" | "edit" | "retranslate" | "redetect" | "memory" | "restore" | "bulk" }
+
 export interface TextItem {
   id: string;
   original: string;
@@ -21,6 +24,14 @@ export interface TextItem {
   outline: Outline;
   outlineWidth: number; // outline thickness as a fraction of font size
   bold: boolean; italic: boolean; underline: boolean;
+  /** Optional per-box styling. Empty means "use the simple choices above". */
+  colorHex?: string;        // custom text colour, e.g. "#ff3355"
+  outlineHex?: string;      // custom outline colour
+  lineHeight?: number;      // 0.9 .. 1.8 (default 1.15)
+  customFont?: string;      // name of any font installed on this computer; overrides `font`
+  /** true once the person typed in the translation (bulk re-translate can leave these alone) */
+  edited?: boolean;
+  history?: Revision[];
   /** where the original text was (used by the cleaner) */
   source: Box;
 }
@@ -36,8 +47,10 @@ export interface Page {
   analyzed: boolean;
 }
 
-export type OcrProvider = "ocrspace" | "tesseract";
-export type TranslateProvider = "deepl" | "mymemory" | "ollama" | "opusmt";
+/** "tesseract" (offline) or the id of an online service from providers.ts. */
+export type OcrProvider = string;
+/** "mymemory", "ollama", "opusmt" or the id of an online service from providers.ts. */
+export type TranslateProvider = string;
 
 export interface Settings {
   ocrProvider: OcrProvider;
@@ -53,6 +66,10 @@ export interface Settings {
   myMemoryEmail: string;
   autoClean: boolean;
   theme: "light" | "dark" | "system";
+  /** Credentials of the online services, one object per service id (OCR.space and DeepL keep their own fields above). */
+  creds: Record<string, Record<string, string>>;
+  /** Reuse earlier translations of the same text (translation memory). */
+  useMemory: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -69,4 +86,6 @@ export const DEFAULT_SETTINGS: Settings = {
   myMemoryEmail: "",
   autoClean: true,
   theme: "light",
+  creds: {},
+  useMemory: true,
 };

@@ -1,65 +1,58 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { providerById } from "../lib/providers";
 import { applyTheme } from "../lib/theme";
 import type { Settings } from "../lib/types";
+import { ServiceCreds, ServicePicker, UsageOverview, type UsageInfo } from "./ServiceFields";
 
-interface Props { settings: Settings; onSave(s: Settings): void; onClose(): void }
+interface Props { settings: Settings; onSave(s: Settings): void; onClose(): void; onOpenKnowledge(): void }
 
-export function SettingsDialog({ settings, onSave, onClose }: Props) {
+export function SettingsDialog({ settings, onSave, onClose, onOpenKnowledge }: Props) {
   const [s, setS] = useState<Settings>(settings);
   const [info, setInfo] = useState<{ tessdata: boolean; models: boolean; base: string } | null>(null);
+  const [usage, setUsage] = useState<UsageInfo | null>(null);
   useEffect(() => { window.api.resourcesInfo().then(setInfo).catch(() => setInfo(null)); }, []);
+  const loadUsage = useCallback(() => { window.api.svcUsage({ deeplKey: s.deeplKey }).then(setUsage).catch(() => setUsage({ used: {}, live: null, month: "" })); }, [s.deeplKey]);
+  useEffect(() => { loadUsage(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS((o) => ({ ...o, [k]: v }));
   const close = () => { applyTheme(settings.theme); onClose(); }; // undo the live preview if cancelled
   const offlineOcr = s.ocrProvider === "tesseract", offlineTr = s.translateProvider === "opusmt";
 
   return (
     <div className="modal-bg" onPointerDown={close}>
-      <div className="modal" onPointerDown={(e) => e.stopPropagation()}>
+      <div className="modal wide" onPointerDown={(e) => e.stopPropagation()}>
         <h2>Settings</h2>
 
         <h3>Reading the text (OCR)</h3>
         <div className="form">
           <label>Reader</label>
-          <select className="field" value={s.ocrProvider} onChange={(e) => set("ocrProvider", e.target.value as Settings["ocrProvider"])}>
-            <option value="ocrspace">Online — OCR.space</option>
-            <option value="tesseract">Offline — Tesseract (horizontal + vertical)</option>
-          </select>
+          <ServicePicker kind="ocr" s={s} setS={setS} usage={usage} />
+          <ServiceCreds kind="ocr" s={s} setS={setS} />
           <label>Language in the image</label>
           <select className="field" value={s.sourceLang} onChange={(e) => set("sourceLang", e.target.value as Settings["sourceLang"])}>
             <option value="jpn">Japanese</option><option value="kor">Korean</option>
             <option value="chs">Chinese (Simplified)</option><option value="cht">Chinese (Traditional)</option>
             <option value="eng">English</option><option value="auto">Auto-detect (OCR.space engine 2 only)</option>
           </select>
-          {!offlineOcr && (<>
-            <label>OCR.space API key</label>
-            <input className="field" type="password" placeholder="leave empty to use the shared demo key" value={s.ocrSpaceKey} onChange={(e) => set("ocrSpaceKey", e.target.value)} />
-            <div className="hint">Free key at ocr.space/ocrapi/freekey. The shared demo key is heavily rate-limited.</div>
+          {s.ocrProvider === "ocrspace" && (<>
             <label>OCR engine</label>
             <select className="field" value={s.ocrEngine} onChange={(e) => set("ocrEngine", e.target.value as Settings["ocrEngine"])}>
               <option value="2">Engine 2 (best for Japanese / Asian text)</option>
               <option value="1">Engine 1</option>
               <option value="3">Engine 3</option>
             </select>
+          </>)}
+          {!offlineOcr && providerById(s.ocrProvider)?.geometry !== false && (<>
             <label>Long pages: tile height</label>
             <input className="field" type="number" min={800} max={6000} step={100} value={s.tileHeight} onChange={(e) => set("tileHeight", Number(e.target.value) || 2400)} />
-            <div className="hint">Tall webtoon strips are cut into overlapping pieces this high so each stays under the 1 MB limit.</div>
+            <div className="hint">Tall webtoon strips are cut into overlapping pieces this high so each stays under the services' size limits.</div>
           </>)}
         </div>
 
         <h3>Translating</h3>
         <div className="form">
           <label>Translator</label>
-          <select className="field" value={s.translateProvider} onChange={(e) => set("translateProvider", e.target.value as Settings["translateProvider"])}>
-            <option value="deepl">Online — DeepL API (free plan works)</option>
-            <option value="mymemory">Online — MyMemory (free, no key)</option>
-            <option value="ollama">Local AI — Ollama (best offline quality)</option>
-            <option value="opusmt">Offline — small built-in model (Opus-MT)</option>
-          </select>
-          {s.translateProvider === "deepl" && (<>
-            <label>DeepL API key</label>
-            <input className="field" type="password" placeholder="xxxxxxxx-xxxx-…:fx" value={s.deeplKey} onChange={(e) => set("deeplKey", e.target.value)} />
-            <div className="hint">Free keys end in “:fx” (500,000 characters / month).</div>
-          </>)}
+          <ServicePicker kind="translate" s={s} setS={setS} usage={usage} />
+          <ServiceCreds kind="translate" s={s} setS={setS} />
           {s.translateProvider === "mymemory" && (<>
             <label>Email (optional)</label>
             <input className="field" value={s.myMemoryEmail} onChange={(e) => set("myMemoryEmail", e.target.value)} />
@@ -77,6 +70,18 @@ export function SettingsDialog({ settings, onSave, onClose }: Props) {
             <option value="EN">English</option>
           </select>
         </div>
+
+        <h3>Consistency</h3>
+        <div className="form">
+          <label>Translation memory</label>
+          <label style={{ display: "flex", gap: 8 }}><input type="checkbox" checked={s.useMemory} onChange={(e) => set("useMemory", e.target.checked)} /> Reuse earlier translations when the same text appears again</label>
+          <label>Glossary and memory</label>
+          <div><button type="button" className="btn" onClick={onOpenKnowledge}>Open glossary and memory…</button></div>
+          <div className="hint">The glossary (for example ルフィ → Luffy) is used with every translation service, whether or not memory is on.</div>
+        </div>
+
+        <h3>Usage</h3>
+        <UsageOverview s={s} usage={usage} onRefresh={loadUsage} />
 
         <h3>Cleaning</h3>
         <div className="form">

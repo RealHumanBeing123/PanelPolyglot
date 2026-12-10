@@ -3,6 +3,7 @@
 const { app, BrowserWindow, protocol, ipcMain, dialog, safeStorage, Menu } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
+const { runOcr, runTranslate, isDemo } = require("./providers.cjs");
 
 protocol.registerSchemesAsPrivileged([
   { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
@@ -15,25 +16,53 @@ const SETTINGS = () => path.join(app.getPath("userData"), "settings.json");
 const SECRET_KEYS = ["ocrSpaceKey", "deeplKey"];
 const MIME = { ".wasm": "application/wasm", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".html": "text/html", ".css": "text/css", ".woff2": "font/woff2", ".woff": "font/woff", ".svg": "image/svg+xml", ".png": "image/png", ".onnx": "application/octet-stream" };
 
+const decryptValue = (v) => {
+  if (typeof v === "string" && v.startsWith("enc:") && safeStorage.isEncryptionAvailable()) {
+    try { return safeStorage.decryptString(Buffer.from(v.slice(4), "base64")); } catch { return ""; }
+  }
+  return v;
+};
+const encryptValue = (v) => (v && typeof v === "string" && safeStorage.isEncryptionAvailable() ? "enc:" + safeStorage.encryptString(v).toString("base64") : v);
+// Applies fn to every saved password / key: the two older fields and every value inside "creds".
+function mapSecrets(obj, fn) {
+  const out = { ...obj };
+  for (const k of SECRET_KEYS) if (out[k]) out[k] = fn(out[k]);
+  if (out.creds && typeof out.creds === "object") {
+    out.creds = Object.fromEntries(Object.entries(out.creds).map(([id, c]) => [id, Object.fromEntries(Object.entries(c || {}).map(([f, v]) => [f, fn(v)]))]));
+  }
+  return out;
+}
 function readSettings() {
-  try {
-    const raw = JSON.parse(fs.readFileSync(SETTINGS(), "utf8"));
-    for (const k of SECRET_KEYS) {
-      if (raw[k] && raw[k].startsWith("enc:") && safeStorage.isEncryptionAvailable()) {
-        try { raw[k] = safeStorage.decryptString(Buffer.from(raw[k].slice(4), "base64")); } catch { raw[k] = ""; }
-      }
-    }
-    return raw;
-  } catch { return {}; }
+  try { return mapSecrets(JSON.parse(fs.readFileSync(SETTINGS(), "utf8")), decryptValue); } catch { return {}; }
 }
 function writeSettings(s) {
-  const out = { ...s };
-  for (const k of SECRET_KEYS) {
-    if (out[k] && safeStorage.isEncryptionAvailable()) out[k] = "enc:" + safeStorage.encryptString(out[k]).toString("base64");
-  }
   fs.mkdirSync(path.dirname(SETTINGS()), { recursive: true });
-  fs.writeFileSync(SETTINGS(), JSON.stringify(out, null, 2));
+  fs.writeFileSync(SETTINGS(), JSON.stringify(mapSecrets(s, encryptValue), null, 2));
 }
+
+// Small JSON files next to the settings: the glossary, the translation memory and the usage counters.
+const STORES = ["glossary", "memory", "usage"];
+const storePath = (name) => path.join(app.getPath("userData"), `${name}.json`);
+function loadStore(name, fallback) {
+  if (!STORES.includes(name)) throw new Error("Unknown store");
+  try { return JSON.parse(fs.readFileSync(storePath(name), "utf8")); } catch { return fallback; }
+}
+function saveStore(name, data) {
+  if (!STORES.includes(name)) throw new Error("Unknown store");
+  fs.mkdirSync(path.dirname(storePath(name)), { recursive: true });
+  fs.writeFileSync(storePath(name), JSON.stringify(data));
+}
+// Usage is counted per calendar month (UTC): pages for OCR, characters (or calls) for translation.
+const monthKey = () => new Date().toISOString().slice(0, 7);
+function addUsage(id, n, demo) {
+  if (!n) return;
+  const key = demo ? `${id}#demo` : id;
+  const u = loadStore("usage", {});
+  const cur = u[key] && u[key].period === monthKey() ? u[key].used : 0;
+  u[key] = { period: monthKey(), used: cur + n };
+  saveStore("usage", u);
+}
+const CALL_UNIT = new Set(["cohere_translate"]);
 
 async function timedFetch(url, init, ms = 90000) {
   const ctl = new AbortController();
@@ -59,6 +88,7 @@ function registerIpc() {
     let res = await timedFetch("https://api.ocr.space/parse/image", { method: "POST", body: form });
     if (res.status >= 500) res = await timedFetch("https://api.ocr.space/parse/image", { method: "POST", body: form });
     if (!res.ok) throw new Error(`OCR.space returned HTTP ${res.status}`);
+    addUsage("ocrspace", 1, false);
     return await res.json();
   });
 
@@ -75,8 +105,39 @@ function registerIpc() {
     if (res.status === 456) throw new Error("DeepL monthly character limit reached.");
     if (!res.ok) throw new Error(`DeepL returned HTTP ${res.status}: ${(await res.text()).slice(0, 160)}`);
     const j = await res.json();
+    addUsage("deepl", texts.reduce((a, t) => a + t.length, 0), false);
     return j.translations.map((t) => t.text);
   });
+
+  // ---- the online OCR / translation services (see providers.cjs) ----
+  const ctx = { fetch: (u, i) => timedFetch(u, i, 120000), sleep: (ms) => new Promise((r) => setTimeout(r, ms)) };
+  ipcMain.handle("svc:ocr", async (_e, { provider, creds, image, mime, lang }) => {
+    const r = await runOcr(ctx, String(provider), creds || {}, { image, mime, lang });
+    addUsage(provider, 1, isDemo(creds));
+    return r;
+  });
+  ipcMain.handle("svc:translate", async (_e, { provider, creds, texts, source, target }) => {
+    const r = await runTranslate(ctx, String(provider), creds || {}, { texts, source, target });
+    addUsage(provider, CALL_UNIT.has(provider) ? texts.length : texts.reduce((a, t) => a + t.length, 0), isDemo(creds));
+    return r.texts;
+  });
+  // What the usage meters show: local counters for every service, plus DeepL's own live numbers when a key is saved.
+  ipcMain.handle("svc:usage", async (_e, { deeplKey } = {}) => {
+    const stored = loadStore("usage", {});
+    const month = monthKey();
+    const used = Object.fromEntries(Object.entries(stored).filter(([, v]) => v.period === month).map(([k, v]) => [k, v.used]));
+    let live = null;
+    if (deeplKey && !deeplKey.startsWith("demo-")) {
+      try {
+        const host = deeplKey.trim().endsWith(":fx") ? "api-free.deepl.com" : "api.deepl.com";
+        const res = await timedFetch(`https://${host}/v2/usage`, { headers: { Authorization: `DeepL-Auth-Key ${deeplKey.trim()}` } }, 15000);
+        if (res.ok) { const j = await res.json(); live = { deepl: { used: j.character_count, limit: j.character_limit } }; }
+      } catch { /* offline: fall back to the local counter */ }
+    }
+    return { used, live, month };
+  });
+  ipcMain.handle("store:load", (_e, name) => loadStore(name, null));
+  ipcMain.handle("store:save", (_e, { name, data }) => saveStore(name, data));
 
   ipcMain.handle("tr:mymemory", async (_e, { text, source, target, email }) => {
     const parts = text.match(/[\s\S]{1,400}/g) || [];

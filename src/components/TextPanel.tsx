@@ -1,5 +1,5 @@
 import { FONTS } from "../lib/fonts";
-import type { TextItem } from "../lib/types";
+import type { Revision, TextItem } from "../lib/types";
 import { Icon } from "./Icon";
 
 interface Props {
@@ -12,11 +12,25 @@ interface Props {
   onDelete(id: string): void;
   onReclean(id: string): void;
   onDismiss(): void;
+  /** the box that is currently being translated or read again */
+  boxBusy: { id: string; what: "translate" | "read" } | null;
+  onRetranslate(id: string): void;
+  onRedetect(id: string): void;
+  /** called when the person leaves the translation field, to save a history entry */
+  onCommit(id: string): void;
+  onRestore(id: string, rev: Revision): void;
+  onStyleAll(id: string): void;
 }
 
-export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDelete, onReclean, onDismiss }: Props) {
+const VIA: Record<Revision["via"], string> = { scan: "First translation", edit: "You edited", retranslate: "Translated again", redetect: "Read again", memory: "From memory", restore: "Restored", bulk: "Batch re-run" };
+const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDelete, onReclean, onDismiss, boxBusy, onRetranslate, onRedetect, onCommit, onRestore, onStyleAll }: Props) {
   const sel = items.find((i) => i.id === selId) ?? null;
   const set = (patch: Partial<TextItem>) => { if (sel) { onSnap(); onPatch(sel.id, patch); } };
+  const busyHere = !!sel && boxBusy?.id === sel.id;
+  const anyBusy = !!boxBusy;
+  const hist: Revision[] = sel ? [...(sel.history ?? [])].reverse() : [];
 
   return (
     <aside className="inspector">
@@ -50,13 +64,41 @@ export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDele
         ) : (
           <div className="prop-body">
             {sel.original && <div className="orig-box">{sel.original}</div>}
-            <textarea className="field" rows={3} aria-label="Translation" value={sel.text} onFocus={onSnap} onChange={(e) => onPatch(sel.id, { text: e.target.value })} />
+            <textarea className="field" rows={3} aria-label="Translation" value={sel.text} onFocus={onSnap} onBlur={() => onCommit(sel.id)} onChange={(e) => onPatch(sel.id, { text: e.target.value, edited: true })} />
+
+            <div className="prop-actions tight">
+              <button className="btn" disabled={anyBusy || !sel.original.trim()} title={sel.original.trim() ? "Get a fresh translation of the original text (ignores the memory)" : "This box has no original text yet. Use Read again first."} onClick={() => onRetranslate(sel.id)}><Icon name="language" />{busyHere && boxBusy?.what === "translate" ? "Translating…" : "Translate again"}</button>
+              <button className="btn" disabled={anyBusy} title="Read only this box's area of the page again, then translate what is found" onClick={() => onRedetect(sel.id)}><Icon name="scan" />{busyHere && boxBusy?.what === "read" ? "Reading…" : "Read again"}</button>
+            </div>
+            {(sel.history?.length ?? 0) > 0 && sel.history![sel.history!.length - 1]!.via === "memory" && <p className="muted" style={{ margin: "0 0 8px", fontSize: 12 }}>Filled in from the translation memory.</p>}
+
+            <details className="history">
+              <summary><Icon name="history" size={15} />Earlier versions ({hist.length})</summary>
+              {hist.length <= 1 ? <p className="muted" style={{ margin: "6px 0 0", fontSize: 12 }}>Change the translation and the older wording is kept here so you can bring it back.</p> : (
+                <ul>
+                  {hist.map((r, i) => (
+                    <li key={`${r.at}-${i}`}>
+                      <span className="when">{clock(r.at)} · {VIA[r.via]}</span>
+                      <span className="t">{r.text || <em>(empty)</em>}</span>
+                      {r.text === sel.text ? <span className="muted">Current</span> : <button className="linkbtn" onClick={() => onRestore(sel.id, r)}>Restore</button>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </details>
 
             <div className="prow">
               <label htmlFor="pp-font">Font</label>
               <select id="pp-font" className="field sm" value={sel.font} style={{ fontFamily: FONTS[sel.font]?.family }} onChange={(e) => set({ font: e.target.value })}>
                 {Object.entries(FONTS).map(([k, f]) => <option key={k} value={k} style={{ fontFamily: f.family }}>{f.label}</option>)}
               </select>
+            </div>
+
+            <div className="prow">
+              <label htmlFor="pp-sysfont">Other font</label>
+              <div className="vals" style={{ flex: 1 }}>
+                <input id="pp-sysfont" className="field sm" placeholder="Any font installed on this computer" spellCheck={false} value={sel.customFont ?? ""} onFocus={onSnap} onChange={(e) => onPatch(sel.id, { customFont: e.target.value || undefined })} />
+              </div>
             </div>
 
             <div className="prow">
@@ -78,9 +120,14 @@ export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDele
 
             <div className="prow">
               <span className="lbl">Colour</span>
-              <div className="seg" role="group" aria-label="Text colour">
-                <button className={sel.color === "black" ? "on" : ""} aria-pressed={sel.color === "black"} onClick={() => set({ color: "black" })}><span className="dot" style={{ background: "#000" }} />Black</button>
-                <button className={sel.color === "white" ? "on" : ""} aria-pressed={sel.color === "white"} onClick={() => set({ color: "white" })}><span className="dot" style={{ background: "#fff" }} />White</button>
+              <div className="vals">
+                <div className="seg" role="group" aria-label="Text colour">
+                  <button className={!sel.colorHex && sel.color === "black" ? "on" : ""} aria-pressed={!sel.colorHex && sel.color === "black"} onClick={() => set({ color: "black", colorHex: undefined })}><span className="dot" style={{ background: "#000" }} />Black</button>
+                  <button className={!sel.colorHex && sel.color === "white" ? "on" : ""} aria-pressed={!sel.colorHex && sel.color === "white"} onClick={() => set({ color: "white", colorHex: undefined })}><span className="dot" style={{ background: "#fff" }} />White</button>
+                </div>
+                <label className={`pick-colour ${sel.colorHex ? "on" : ""}`} title="Choose any colour">
+                  <input type="color" aria-label="Custom text colour" value={sel.colorHex || (sel.color === "black" ? "#000000" : "#ffffff")} onFocus={onSnap} onChange={(e) => onPatch(sel.id, { colorHex: e.target.value })} />Custom
+                </label>
               </div>
             </div>
 
@@ -88,16 +135,27 @@ export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDele
               <span className="lbl">Outline</span>
               <div className="seg" role="group" aria-label="Outline">
                 {(["none", "white", "black"] as const).map((o) => (
-                  <button key={o} className={sel.outline === o ? "on" : ""} aria-pressed={sel.outline === o} onClick={() => set({ outline: o })}>{o === "none" ? "None" : o === "white" ? "White" : "Black"}</button>
+                  <button key={o} className={sel.outline === o && !sel.outlineHex ? "on" : ""} aria-pressed={sel.outline === o && !sel.outlineHex} onClick={() => set({ outline: o, outlineHex: undefined })}>{o === "none" ? "None" : o === "white" ? "White" : "Black"}</button>
                 ))}
               </div>
             </div>
-            {sel.outline !== "none" && (
+            {sel.outline !== "none" && (<>
+              <div className="prow">
+                <span className="lbl">Outline colour</span>
+                <label className={`pick-colour ${sel.outlineHex ? "on" : ""}`} title="Choose any outline colour">
+                  <input type="color" aria-label="Custom outline colour" value={sel.outlineHex || (sel.outline === "black" ? "#000000" : "#ffffff")} onFocus={onSnap} onChange={(e) => onPatch(sel.id, { outlineHex: e.target.value })} />Custom
+                </label>
+              </div>
               <div className="prow">
                 <label htmlFor="pp-thick">Thickness</label>
                 <input id="pp-thick" type="range" min={0.03} max={0.4} step={0.01} value={sel.outlineWidth} onPointerDown={onSnap} onChange={(e) => onPatch(sel.id, { outlineWidth: Number(e.target.value) })} />
               </div>
-            )}
+            </>)}
+
+            <div className="prow">
+              <label htmlFor="pp-lh">Line spacing</label>
+              <input id="pp-lh" type="range" min={0.9} max={1.8} step={0.05} value={sel.lineHeight ?? 1.15} onPointerDown={onSnap} onChange={(e) => onPatch(sel.id, { lineHeight: Number(e.target.value) })} />
+            </div>
 
             <div className="prow">
               <label htmlFor="pp-rot">Rotation</label>
@@ -106,6 +164,10 @@ export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDele
                 <span className="muted">degrees</span>
                 {sel.rot !== 0 && <button className="linkbtn" onClick={() => set({ rot: 0 })}>Reset</button>}
               </div>
+            </div>
+
+            <div className="prop-actions">
+              <button className="btn" disabled={items.length < 2} title="Copy this box's font, colour, outline and style to every box on the page" onClick={() => onStyleAll(sel.id)}>Apply style to all boxes</button>
             </div>
 
             <div className="prop-actions">

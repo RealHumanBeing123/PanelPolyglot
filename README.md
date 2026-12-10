@@ -9,15 +9,40 @@ Windows app that reads the text in a manga / comic / webtoon page, **wipes the o
 - **Word-style text boxes.** Drag to move; 8 handles (sides and corners) to resize, Shift keeps proportions; round handle to rotate (Shift snaps to 15°); double-click to type on the image.
 - **Styling.** 15 mood fonts (picked automatically from the wording, punctuation and lettering size), size, fit-to-box, bold / italic / underline, black or white text, black or white outline with adjustable thickness.
 - Light, Dark or "Match Windows" theme (Settings → Appearance).
+- **Per-box tools.** *Translate again* and *Read again* on any text box (no need to re-scan the page), an *Earlier versions* list to restore a previous wording, custom text and outline colours, any installed font, line spacing, and *Apply style to all boxes*.
+- **Glossary and translation memory.** A list of fixed translations (`ルフィ → Luffy`) is applied to every translation service; repeated text (sound effects, names) is filled in from memory across pages. Both are saved on your computer.
+- **Batch.** Re-run *Translate again* or *Read and translate again* on many pages with a progress list, then export.
 - Multi-page: reorder, save one page, export a folder or a ZIP. Undo/redo, Show original (O).
 
-## Translators
-| Choice | Needs |
+## Reading and translating services
+Pick them in Settings. Each online service uses **your own** account key (saved encrypted with Windows), and a small meter beside the service shows this month's usage against its free allowance. DeepL's meter is read live from DeepL; the others are counted by the app, so treat them as a guide. **Use demo key** fills a simulated key so you can try any service without an account (nothing is sent over the internet; replies are made-up samples).
+
+| Reading (OCR) | Needs | Says where the text is |
+|---|---|---|
+| Tesseract (offline) | `npm run fetch-models` once | yes |
+| OCR.space | free key | yes |
+| Google Cloud Vision | API key | yes |
+| Azure AI Document Intelligence | endpoint + key | yes |
+| Amazon Textract | access key, secret, region (no Japanese/Korean/Chinese) | yes |
+| Google Document AI | service-account JSON + processor | yes |
+| Nanonets | API key | yes |
+| LlamaParse, Mistral OCR, ABBYY Vantage | key (ABBYY: tenant URL, login, skill) | no: the app finds each bubble and sends it separately |
+
+| Translating | Needs |
 |---|---|
-| DeepL API | free key (ends in `:fx`) |
+| DeepL | free key (ends in `:fx`) |
+| Google Cloud Translation | API key |
+| Microsoft Azure Translator | key (+ region) |
+| Amazon Translate | access key, secret, region |
+| Lara / ModernMT | API key |
+| Lara (direct API) | access key id + secret |
+| Cohere Command A Translate | API key |
+| LibreTranslate | server address (+ key) |
 | MyMemory | nothing (free, limited per day) |
 | Ollama (local AI) | install Ollama, `ollama pull qwen2.5:7b`; best offline quality, also picks the font mood |
 | Opus-MT (offline) | `npm run fetch-models` once |
+
+Services marked "not yet tried against a live account" in Settings (LlamaParse, Document AI, Mistral OCR, ABBYY, Nanonets, ModernMT, Cohere) are written from the providers' documentation and tested against mocked replies only.
 
 ## Keyboard shortcuts
 V select tool 

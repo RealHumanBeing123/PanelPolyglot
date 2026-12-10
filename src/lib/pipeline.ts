@@ -3,10 +3,12 @@ import { cleanRegion, estimateBackground, fitRectInBubble, suggestTextColor, typ
 import { guessEmotion } from "./emotion";
 import { FONTS } from "./fonts";
 import { groupLines } from "./grouping";
-import { ocrWithOcrSpace, type Api } from "./ocrspace";
+import { EMPTY_KB, addRevision, type Knowledge } from "./knowledge";
+import type { Api } from "./ocrspace";
+import { runOcr, runOcrOnBox } from "./ocr";
 import { fitFontSize } from "./render";
-import { translateAll } from "./translate";
-import type { Box, OcrLine, Page, Settings, TextItem } from "./types";
+import { translateAll, type Translated } from "./translate";
+import type { Box, Page, Settings, TextItem } from "./types";
 
 export const uid = () => Math.random().toString(36).slice(2, 9);
 
@@ -28,26 +30,46 @@ export function cleanBox(page: Page, box: Box) {
   g.putImageData(d, 0, 0);
 }
 
+/** Translates with the chosen service, using the glossary and (unless skipped) the translation memory. */
+export function translateTexts(texts: string[], s: Settings, api: Api, progress: (m: string) => void, kb: Knowledge = EMPTY_KB, skipMemory = false): Promise<Translated[]> {
+  return translateAll(texts, s, api, progress, async (t, p) => (await import("./offline")).translateOffline(t, s, p), { kb, skipMemory });
+}
+
+/** The area of a box on the original page (hand-added boxes have no recorded source, so use the box itself). */
+export const boxArea = (it: TextItem): Box => (it.source.w > 0 ? it.source : { x: it.cx - it.w / 2, y: it.cy - it.h / 2, w: it.w, h: it.h });
+
+/** "Read again": reads only this box's area and translates what it finds. */
+export async function redetectItem(page: Page, it: TextItem, s: Settings, api: Api, progress: (m: string) => void, kb: Knowledge): Promise<{ original: string; source: Box; text: string; via: Translated["via"] }> {
+  const lines = await runOcrOnBox(page.orig, boxArea(it), s, api, progress);
+  const regions = groupLines(lines, s.sourceLang !== "eng");
+  if (!regions.length) throw new Error("No text was found in this box. Move the box over the text, or try another reader in Settings.");
+  const cjk = s.sourceLang !== "eng";
+  const original = regions.map((r) => r.original).join(cjk ? "" : " ");
+  const x0 = Math.min(...regions.map((r) => r.box.x)), y0 = Math.min(...regions.map((r) => r.box.y));
+  const x1 = Math.max(...regions.map((r) => r.box.x + r.box.w)), y1 = Math.max(...regions.map((r) => r.box.y + r.box.h));
+  const [tr] = await translateTexts([original], s, api, progress, kb, false);
+  return { original, source: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, text: (tr?.text ?? "").trim(), via: tr?.via };
+}
+
+/** "Translate again": a fresh translation of the box's original text (never taken from memory). */
+export async function retranslateItem(it: TextItem, s: Settings, api: Api, progress: (m: string) => void, kb: Knowledge): Promise<string> {
+  if (!it.original.trim()) throw new Error("This box has no original text to translate. Use the Read again button first.");
+  const [tr] = await translateTexts([it.original], s, api, progress, kb, true);
+  return (tr?.text ?? "").trim();
+}
+
 export async function analyzePage(
   page: Page,
   s: Settings,
   api: Api,
   progress: (m: string) => void,
+  kb: Knowledge = EMPTY_KB,
 ): Promise<TextItem[]> {
-  let lines: OcrLine[];
-  if (s.ocrProvider === "tesseract") {
-    const off = await import("./offline");
-    lines = await off.ocrOffline(page.orig, s, progress);
-  } else {
-    lines = await ocrWithOcrSpace(page.orig, s, api, progress);
-  }
+  const lines = await runOcr(page.orig, s, api, progress);
   const regions = groupLines(lines, s.sourceLang !== "eng");
   if (!regions.length) return [];
 
-  const translated = await translateAll(
-    regions.map((r) => r.original), s, api, progress,
-    async (texts, p) => (await import("./offline")).translateOffline(texts, s, p),
-  );
+  const translated = await translateTexts(regions.map((r) => r.original), s, api, progress, kb);
 
   progress("Cleaning the image…");
   resetWork(page);
@@ -69,6 +91,7 @@ export async function analyzePage(
       font: emotion, size: 20, autoFit: true,
       color: suggestTextColor(bgs[i]!), outline: "none", outlineWidth: 0.16,
       bold: false, italic: false, underline: false, source: r.box,
+      history: addRevision(undefined, tr.text.trim(), tr.via === "memory" ? "memory" : "scan"),
     };
     item.size = fitFontSize(item);
     return item;

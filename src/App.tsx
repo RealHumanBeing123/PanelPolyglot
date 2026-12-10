@@ -1,14 +1,18 @@
 import JSZip from "jszip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BatchDialog, type BatchOptions } from "./components/BatchDialog";
+import { KnowledgeDialog } from "./components/KnowledgeDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Stage, type Tool } from "./components/Stage";
 import { Icon } from "./components/Icon";
 import { TextPanel } from "./components/TextPanel";
 import { ensureFonts } from "./lib/fonts";
 import { applyTheme, followSystem } from "./lib/theme";
-import { analyzePage, cleanBox, resetWork, uid } from "./lib/pipeline";
+import { addRevision, EMPTY_KB, memoryRecord, type Knowledge } from "./lib/knowledge";
+import { analyzePage, cleanBox, redetectItem, resetWork, retranslateItem, translateTexts, uid } from "./lib/pipeline";
+import { providerById } from "./lib/providers";
 import { drawItem, fitFontSize } from "./lib/render";
-import { DEFAULT_SETTINGS, type Page, type Settings, type TextItem } from "./lib/types";
+import { DEFAULT_SETTINGS, type Page, type Revision, type Settings, type TextItem } from "./lib/types";
 
 type Snap = { items: TextItem[]; paint?: ImageData };
 const numOf = (n: string) => { const m = n.match(/\d+/); return m ? parseInt(m[0], 10) : null; };
@@ -47,6 +51,12 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showKeys, setShowKeys] = useState(false);
   const [fontsReady, setFontsReady] = useState(0);
+  const [kb, setKbState] = useState<Knowledge>(EMPTY_KB);
+  const kbRef = useRef<Knowledge>(EMPTY_KB);
+  const kbLoaded = useRef(false);
+  const [showKb, setShowKb] = useState(false);
+  const [showBatch, setShowBatch] = useState(false);
+  const [boxBusy, setBoxBusy] = useState<{ id: string; what: "translate" | "read" } | null>(null);
   const [, force] = useState(0);
   const redo = useRef<Map<string, Snap[]>>(new Map());
   const dragId = useRef<string | null>(null);
@@ -56,6 +66,21 @@ export default function App() {
   const rerender = () => force((n) => n + 1);
 
   useEffect(() => { window.api.getSettings().then((s) => setSettings({ ...DEFAULT_SETTINGS, ...s })); ensureFonts().then(() => setFontsReady((n) => n + 1)); }, []);
+
+  const setKb = (fn: (k: Knowledge) => Knowledge) => { const n = fn(kbRef.current); kbRef.current = n; setKbState(n); };
+  const remember = (pairs: { src: string; to: string }[]) => { if (pairs.length) setKb((k) => ({ ...k, memory: memoryRecord(k.memory, pairs) })); };
+  useEffect(() => {
+    Promise.all([window.api.loadStore("glossary"), window.api.loadStore("memory")]).then(([g, m]) => {
+      const n = { glossary: Array.isArray(g) ? g : [], memory: m && typeof m === "object" ? m : {} };
+      kbRef.current = n; setKbState(n); kbLoaded.current = true;
+    }).catch(() => { kbLoaded.current = true; });
+  }, []);
+  // save the glossary / memory a moment after they change
+  useEffect(() => {
+    if (!kbLoaded.current) return;
+    const t = setTimeout(() => { void window.api.saveStore("glossary", kb.glossary); void window.api.saveStore("memory", kb.memory); }, 500);
+    return () => clearTimeout(t);
+  }, [kb]);
 
   useEffect(() => { applyTheme(settings.theme); return followSystem(settings.theme); }, [settings.theme]);
 
@@ -97,7 +122,7 @@ export default function App() {
       return { ...p, items: p.items.map((it) => {
         if (it.id !== id) return it;
         const n = { ...it, ...patch };
-        const sizeAffecting = ["text", "font", "w", "h", "bold", "italic", "autoFit", "outline", "outlineWidth"].some((k) => k in patch);
+        const sizeAffecting = ["text", "font", "customFont", "lineHeight", "w", "h", "bold", "italic", "autoFit", "outline", "outlineWidth"].some((k) => k in patch);
         if (n.autoFit && sizeAffecting && !("size" in patch)) n.size = fitFontSize(n);
         return n;
       }) };
@@ -125,9 +150,10 @@ export default function App() {
     scanRunning.current = true; setBusy("Starting…"); setErr("");
     try {
       await ensureFonts();
-      const items = await analyzePage(p, settings, window.api, setBusy);
+      const items = await analyzePage(p, settings, window.api, setBusy, kbRef.current);
       (p.undo as unknown as Snap[]).length = 0;
       p.items = items; p.analyzed = true;
+      remember(items.filter((i) => i.original && i.history?.[i.history.length - 1]?.via !== "memory").map((i) => ({ src: i.original, to: i.text })));
       setPages((ps) => [...ps]);
       if (items[0]) setSelId(items[0].id);
       if (!items.length) setErr("No text was found. If the text is there, try another OCR engine or language in Settings.");
@@ -167,6 +193,94 @@ export default function App() {
     if (!page) return; begin("paint"); resetWork(page);
     for (const it of page.items) if (it.source.w) cleanBox(page, it.source);
     rerender();
+  }
+
+  // ---- per-box actions: translate again, read again, history, style ----
+  const itemOf = (id: string) => page?.items.find((i) => i.id === id);
+  async function retranslateBox(id: string) {
+    const it = itemOf(id);
+    if (!page || !it || boxBusy || scanRunning.current) return;
+    setBoxBusy({ id, what: "translate" }); setErr("");
+    try {
+      const text = await retranslateItem(it, settings, window.api, () => {}, kbRef.current);
+      if (!text) throw new Error("The service returned an empty translation.");
+      begin("items");
+      patchItem(id, { text, edited: false, history: addRevision(it.history, text, "retranslate") });
+      remember([{ src: it.original, to: text }]);
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBoxBusy(null); }
+  }
+  async function redetectBox(id: string) {
+    const it = itemOf(id);
+    if (!page || !it || boxBusy || scanRunning.current) return;
+    setBoxBusy({ id, what: "read" }); setErr("");
+    try {
+      await ensureFonts();
+      const r = await redetectItem(page, it, settings, window.api, () => {}, kbRef.current);
+      begin("paint");
+      if (settings.autoClean) cleanBox(page, r.source);
+      patchItem(id, { original: r.original, source: r.source, text: r.text, edited: false, history: addRevision(it.history, r.text, r.via === "memory" ? "memory" : "redetect") });
+      if (r.via !== "memory") remember([{ src: r.original, to: r.text }]);
+      rerender();
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBoxBusy(null); }
+  }
+  /** Called when the person leaves the translation field: keeps an earlier-versions entry and teaches the memory. */
+  function commitText(id: string) {
+    const it = itemOf(id);
+    if (!it) return;
+    const h = addRevision(it.history, it.text, "edit");
+    if (h !== (it.history ?? [])) { patchItem(id, { history: h }); if (it.original && it.text.trim()) remember([{ src: it.original, to: it.text }]); }
+  }
+  function restoreRevision(id: string, rev: Revision) {
+    const it = itemOf(id);
+    if (!it) return;
+    begin("items");
+    patchItem(id, { text: rev.text, edited: true, history: addRevision(it.history, rev.text, "restore") });
+    if (it.original && rev.text.trim()) remember([{ src: it.original, to: rev.text }]);
+  }
+  function applyStyleToAll(id: string) {
+    const src = itemOf(id);
+    if (!src) return;
+    begin("items");
+    const style = { font: src.font, customFont: src.customFont, color: src.color, colorHex: src.colorHex, outline: src.outline, outlineHex: src.outlineHex, outlineWidth: src.outlineWidth, bold: src.bold, italic: src.italic, underline: src.underline, lineHeight: src.lineHeight };
+    setItems((xs) => xs.map((it) => { const n = { ...it, ...style }; if (n.autoFit) n.size = fitFontSize(n); return n; }));
+  }
+
+  // ---- batch: translate again / read again for many pages ----
+  async function batchPage(p: Page, o: BatchOptions, progress: (m: string) => void): Promise<string> {
+    if (scanRunning.current) throw new Error("A page is being scanned right now. Try again in a moment.");
+    scanRunning.current = true;
+    try { return await batchPageInner(p, o, progress); } finally { scanRunning.current = false; }
+  }
+  async function batchPageInner(p: Page, o: BatchOptions, progress: (m: string) => void): Promise<string> {
+    await ensureFonts();
+    // a page that was never opened has nothing to re-translate yet, so it gets a full read first
+    if (o.mode === "read" || (!p.analyzed && !p.items.length)) {
+      const items = await analyzePage(p, settings, window.api, progress, kbRef.current);
+      (p.undo as unknown as Snap[]).length = 0;
+      p.items = items; p.analyzed = true;
+      remember(items.filter((i) => i.original).map((i) => ({ src: i.original, to: i.text })));
+      setPages((ps) => [...ps]);
+      return items.length ? `${items.length} boxes found` : "No text found";
+    }
+    const todo = p.items.filter((i) => i.original.trim() && !(o.keepEdited && i.edited));
+    if (!p.items.length) return "Skipped: no text boxes on this page";
+    if (!todo.length) return "Skipped: nothing to re-translate";
+    const res = await translateTexts(todo.map((i) => i.original), settings, window.api, progress, kbRef.current, !o.useMemory);
+    (p.undo as unknown as Snap[]).push({ items: p.items.map((i) => ({ ...i })) });
+    let changed = 0;
+    const byId = new Map(todo.map((it, k) => [it.id, res[k]!]));
+    p.items = p.items.map((it) => {
+      const r = byId.get(it.id);
+      const text = r?.text.trim();
+      if (!r || !text || text === it.text) return it;
+      changed++;
+      const n = { ...it, text, edited: false, history: addRevision(it.history, text, "bulk") };
+      if (n.autoFit) n.size = fitFontSize(n);
+      return n;
+    });
+    remember(todo.map((it) => ({ src: it.original, to: byId.get(it.id)?.text ?? "" })));
+    setPages((ps) => [...ps]);
+    return `${changed} of ${todo.length} boxes changed`;
   }
 
   // ---- saving ----
@@ -236,8 +350,8 @@ export default function App() {
     if (!u) { const c = document.createElement("canvas"); const k = 160 / Math.max(p.w, p.h); c.width = Math.max(1, p.w * k); c.height = Math.max(1, p.h * k); c.getContext("2d")!.drawImage(p.orig, 0, 0, c.width, c.height); u = c.toDataURL("image/jpeg", 0.7); thumbs.current.set(p.id, u); }
     return u;
   };
-  const readerName = settings.ocrProvider === "tesseract" ? "Offline (Tesseract)" : "OCR.space";
-  const translatorName = { deepl: "DeepL", mymemory: "MyMemory", ollama: "Ollama (local AI)", opusmt: "Offline (Opus-MT)" }[settings.translateProvider];
+  const readerName = settings.ocrProvider === "tesseract" ? "Offline (Tesseract)" : providerById(settings.ocrProvider)?.label ?? settings.ocrProvider;
+  const translatorName = ({ mymemory: "MyMemory", ollama: "Ollama (local AI)", opusmt: "Offline (Opus-MT)" } as Record<string, string>)[settings.translateProvider] ?? providerById(settings.translateProvider)?.label ?? settings.translateProvider;
   const painting = tool !== "select";
   const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "es"}`;
   const TOOLS = [["select", "V", "Select and edit text"], ["brush", "B", "Brush"], ["eraser", "E", "Eraser (paints the original back)"]] as const;
@@ -251,6 +365,8 @@ export default function App() {
           <span className="vsep" />
           <button className="btn primary" onClick={openImages} title="Open images (Ctrl+O)"><Icon name="open" />Open images</button>
           <button className="btn" disabled={!page || !!busy} onClick={() => page && scan(page)} title="Read and translate this page again"><Icon name="rescan" />Re-scan page</button>
+          <button className="btn" onClick={() => setShowKb(true)} title="Glossary and translation memory"><Icon name="book" />Glossary</button>
+          <button className="btn" disabled={!pages.length || !!busy} onClick={() => setShowBatch(true)} title="Re-run many pages and export"><Icon name="batch" />Batch</button>
           <div className="grow" />
           <label className="inline">Save as
             <select className="field sm" value={fmt} onChange={(e) => setFmt(e.target.value as typeof fmt)}><option value="png">PNG</option><option value="jpeg">JPG</option><option value="webp">WebP</option></select>
@@ -353,6 +469,7 @@ export default function App() {
           <TextPanel
             items={page?.items ?? []} selId={selId} err={err}
             onSelect={setSelId} onPatch={patchItem} onSnap={() => begin("items")} onDelete={deleteItem} onReclean={recleanItem} onDismiss={() => setErr("")}
+            boxBusy={boxBusy} onRetranslate={retranslateBox} onRedetect={redetectBox} onCommit={commitText} onRestore={restoreRevision} onStyleAll={applyStyleToAll}
           />
         )}
       </div>
@@ -369,7 +486,9 @@ export default function App() {
         </footer>
       )}
 
-      {showSettings && <SettingsDialog settings={settings} onClose={() => setShowSettings(false)} onSave={(s) => { setSettings(s); void window.api.saveSettings(s); setShowSettings(false); }} />}
+      {showKb && <KnowledgeDialog kb={kb} onChange={(n) => setKb(() => n)} onClose={() => setShowKb(false)} />}
+      {showBatch && <BatchDialog pages={pages} runPage={batchPage} onExportFolder={exportAll} onExportZip={exportZip} onClose={() => setShowBatch(false)} />}
+      {showSettings && <SettingsDialog settings={settings} onOpenKnowledge={() => { setShowSettings(false); setShowKb(true); }} onClose={() => setShowSettings(false)} onSave={(s) => { setSettings(s); void window.api.saveSettings(s); setShowSettings(false); }} />}
       {showKeys && (
         <div className="modal-bg" onPointerDown={() => setShowKeys(false)}>
           <div className="modal" style={{ width: 460 }} role="dialog" aria-label="Keyboard shortcuts" onPointerDown={(e) => e.stopPropagation()}>

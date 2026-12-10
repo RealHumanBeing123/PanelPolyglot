@@ -4,8 +4,27 @@ import type { Revision, TextItem } from "./types";
 
 export interface GlossaryEntry { from: string; to: string }
 export type Memory = Record<string, { src: string; to: string; at: number; uses: number }>;
-export interface Knowledge { glossary: GlossaryEntry[]; memory: Memory }
-export const EMPTY_KB: Knowledge = { glossary: [], memory: {} };
+/** How a character talks ("Zoro" → "rough, short sentences"). Only AI translators (Ollama, Cohere) can use it. */
+export interface VoiceEntry { name: string; note: string }
+export interface Knowledge { glossary: GlossaryEntry[]; memory: Memory; voices: VoiceEntry[] }
+export const EMPTY_KB: Knowledge = { glossary: [], memory: {}, voices: [] };
+
+/** The instruction line for one speech bubble, or "" when there is nothing to say. */
+export function voiceNote(speaker: string | undefined, voices: VoiceEntry[]): string {
+  const name = (speaker ?? "").trim();
+  if (!name) return "";
+  const v = voices.find((x) => x.name.trim().toLowerCase() === name.toLowerCase());
+  return v?.note.trim() ? `The speaker is ${name}. Their voice: ${v.note.trim()}.` : `The speaker is ${name}.`;
+}
+
+/** The other lines of the page, in reading order, as a short note for an AI translator. */
+export function pageContextNote(lines: string[], limit = 1600): string {
+  const clean = lines.map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+  if (clean.length < 2) return "";
+  let out = "", i = 0;
+  for (const l of clean) { const add = `${++i}. ${l}\n`; if (out.length + add.length > limit) break; out += add; }
+  return `For context, these are all the lines on this page in reading order (do not translate them, only use them to get tone, pronouns and names right):\n${out}`;
+}
 
 /** Same text, different spacing or width ("ドーン！" vs " ドーン!") must find the same memory entry. */
 export const normKey = (s: string) => s.normalize("NFKC").replace(/\s+/g, "").toLowerCase();

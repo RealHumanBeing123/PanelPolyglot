@@ -321,13 +321,15 @@ async function lara(ctx, c, { texts, source, target }) {
 }
 
 const LANG_NAME = { ja: "Japanese", ko: "Korean", en: "English", "zh-Hans": "Simplified Chinese", "zh-Hant": "Traditional Chinese", auto: "the source language" };
-async function cohere(ctx, c, { texts, source, target }) {
+async function cohere(ctx, c, { texts, source, target, notes, context }) {
   need(c, "Cohere Command A Translate", ["apiKey"]);
   const out = [];
-  for (const t of texts) {
+  for (let i = 0; i < texts.length; i++) {
+    const t = texts[i];
+    const extra = [context, notes?.[i]].filter(Boolean).join("\n");
     const res = await ok(await ctx.fetch("https://api.cohere.com/v2/chat", {
       method: "POST", headers: { Authorization: `Bearer ${c.apiKey.trim()}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "command-a-translate-08-2025", temperature: 0, messages: [{ role: "user", content: `Translate the following comic dialogue from ${LANG_NAME[source] ?? source} to ${LANG_NAME[target] ?? target}. Reply with the translation only, nothing else.\n\n${t}` }] }),
+      body: JSON.stringify({ model: "command-a-translate-08-2025", temperature: 0, messages: [{ role: "user", content: `Translate the following comic dialogue from ${LANG_NAME[source] ?? source} to ${LANG_NAME[target] ?? target}. Reply with the translation only, nothing else.${extra ? `\n\n${extra}` : ""}\n\nText to translate:\n${t}` }] }),
     }), "Cohere Command A Translate");
     out.push(cleanLine((await res.json()).message?.content?.map((p) => p.text ?? "").join("")));
   }

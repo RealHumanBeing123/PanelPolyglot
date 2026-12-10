@@ -3,11 +3,12 @@ import { cleanRegion, estimateBackground, fitRectInBubble, suggestTextColor, typ
 import { guessEmotion } from "./emotion";
 import { FONTS } from "./fonts";
 import { groupLines } from "./grouping";
-import { EMPTY_KB, addRevision, type Knowledge } from "./knowledge";
+import { EMPTY_KB, addRevision, voiceNote, type Knowledge } from "./knowledge";
 import type { Api } from "./ocrspace";
 import { runOcr, runOcrOnBox } from "./ocr";
 import { fitFontSize } from "./render";
 import { bubbleShape } from "./shape";
+import { looksLikeSfx, noteBox } from "./sfx";
 import { translateAll, type Translated } from "./translate";
 import type { Box, Page, Settings, TextItem } from "./types";
 
@@ -32,8 +33,9 @@ export function cleanBox(page: Page, box: Box) {
 }
 
 /** Translates with the chosen service, using the glossary and (unless skipped) the translation memory. */
-export function translateTexts(texts: string[], s: Settings, api: Api, progress: (m: string) => void, kb: Knowledge = EMPTY_KB, skipMemory = false): Promise<Translated[]> {
-  return translateAll(texts, s, api, progress, async (t, p) => (await import("./offline")).translateOffline(t, s, p), { kb, skipMemory });
+export function translateTexts(texts: string[], s: Settings, api: Api, progress: (m: string) => void, kb: Knowledge = EMPTY_KB, skipMemory = false, meta: { speakers?: (string | undefined)[]; context?: string[] } = {}): Promise<Translated[]> {
+  const notes = texts.map((_, i) => voiceNote(meta.speakers?.[i], kb.voices));
+  return translateAll(texts, s, api, progress, async (t, p) => (await import("./offline")).translateOffline(t, s, p), { kb, skipMemory, context: meta.context, notes });
 }
 
 /** The area of a box on the original page (hand-added boxes have no recorded source, so use the box itself). */
@@ -53,10 +55,40 @@ export async function redetectItem(page: Page, it: TextItem, s: Settings, api: A
 }
 
 /** "Translate again": a fresh translation of the box's original text (never taken from memory). */
-export async function retranslateItem(it: TextItem, s: Settings, api: Api, progress: (m: string) => void, kb: Knowledge): Promise<string> {
+export async function retranslateItem(it: TextItem, s: Settings, api: Api, progress: (m: string) => void, kb: Knowledge, pageOriginals: string[] = []): Promise<string> {
   if (!it.original.trim()) throw new Error("This box has no original text to translate. Use the Read again button first.");
-  const [tr] = await translateTexts([it.original], s, api, progress, kb, true);
+  const [tr] = await translateTexts([it.original], s, api, progress, kb, true, { speakers: [it.speaker], context: pageOriginals });
   return (tr?.text ?? "").trim();
+}
+
+/** Puts the original pixels of an area back (the opposite of cleaning it). */
+export function restoreBox(page: Page, box: Box) {
+  const pad = Math.max(8, Math.round(Math.min(box.w, box.h) * 0.2));
+  const x = Math.max(0, Math.floor(box.x - pad)), y = Math.max(0, Math.floor(box.y - pad));
+  const w = Math.min(page.w - x, Math.ceil(box.w + 2 * pad)), h = Math.min(page.h - y, Math.ceil(box.h + 2 * pad));
+  page.work.getContext("2d")!.drawImage(page.orig, x, y, w, h, x, y, w, h);
+}
+
+/** Sound-effect mode on: keep the original lettering and turn the box into a small note beside it. */
+export function enableSfx(page: Page, it: TextItem): TextItem {
+  const area = boxArea(it);
+  if (it.source.w > 0) restoreBox(page, it.source);
+  const nb = noteBox(area, page.w, page.h);
+  const n: TextItem = {
+    ...it, sfx: true, sfxPrev: { cx: it.cx, cy: it.cy, w: it.w, h: it.h, rot: it.rot },
+    cx: nb.cx, cy: nb.cy, w: nb.w, h: nb.h, rot: 0, italic: true, color: "black", colorHex: undefined,
+    outline: "white", outlineHex: undefined, outlineWidth: 0.22, autoFit: true, shape: undefined,
+  };
+  n.size = fitFontSize(n);
+  return n;
+}
+
+/** Sound-effect mode off: wipe the original again and put the box back where it was. */
+export function disableSfx(page: Page, it: TextItem, autoClean: boolean): TextItem {
+  if (autoClean && it.source.w > 0) cleanBox(page, it.source);
+  const n: TextItem = { ...it, sfx: false, ...(it.sfxPrev ?? {}), sfxPrev: undefined };
+  n.size = fitFontSize(n);
+  return n;
 }
 
 export async function analyzePage(
@@ -70,7 +102,7 @@ export async function analyzePage(
   const regions = groupLines(lines, s.sourceLang !== "eng");
   if (!regions.length) return [];
 
-  const translated = await translateTexts(regions.map((r) => r.original), s, api, progress, kb);
+  const translated = await translateTexts(regions.map((r) => r.original), s, api, progress, kb, false, { context: regions.map((r) => r.original) });
 
   progress("Cleaning the image…");
   resetWork(page);
@@ -97,6 +129,6 @@ export async function analyzePage(
     const shape = bubbleShape(img as RGBA, box);
     if (shape) item.shape = shape;
     item.size = fitFontSize(item);
-    return item;
+    return s.sfxAuto && looksLikeSfx(r.original) ? enableSfx(page, item) : item;
   });
 }

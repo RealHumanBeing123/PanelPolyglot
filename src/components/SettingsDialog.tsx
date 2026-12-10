@@ -85,6 +85,9 @@ export function SettingsDialog({ settings, onSave, onClose, onOpenKnowledge }: P
 
         <h3>Cleaning</h3>
         <div className="form">
+          <label>Sound effects</label>
+          <label style={{ display: "flex", gap: 8 }}><input type="checkbox" checked={s.sfxAuto} onChange={(e) => set("sfxAuto", e.target.checked)} /> Keep short katakana effects (ドーン！) and add a small translated note</label>
+          <label style={{ display: "flex", gap: 8 }}><input type="checkbox" checked={s.contextAware} onChange={(e) => set("contextAware", e.target.checked)} /> Send the other lines of the page to AI translators (Cohere, local AI) so names and tone stay consistent</label>
           <label>Remove original text</label>
           <label style={{ display: "flex", gap: 8 }}><input type="checkbox" checked={s.autoClean} onChange={(e) => set("autoClean", e.target.checked)} /> Automatically wipe the old text after scanning</label>
         </div>

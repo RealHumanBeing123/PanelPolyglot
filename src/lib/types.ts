@@ -36,6 +36,12 @@ export interface TextItem {
   history?: Revision[];
   /** how wide the speech bubble is at each height; text then follows its outline (dropped when the box is moved or resized by hand) */
   shape?: Shape;
+  /** Sound effect: the original lettering is kept and this box is a small note beside it. */
+  /** who says this line (used by AI translators together with the character notes) */
+  speaker?: string;
+  sfx?: boolean;
+  /** where the box was before it became a note, so turning the mode off puts it back */
+  sfxPrev?: { cx: number; cy: number; w: number; h: number; rot: number };
   /** where the original text was (used by the cleaner) */
   source: Box;
 }
@@ -74,6 +80,10 @@ export interface Settings {
   creds: Record<string, Record<string, string>>;
   /** Reuse earlier translations of the same text (translation memory). */
   useMemory: boolean;
+  /** treat short katakana lines (ドーン！) as sound effects when scanning */
+  sfxAuto: boolean;
+  /** send the other lines of the page to AI translators (Ollama, Cohere) as context */
+  contextAware: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -92,4 +102,6 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "light",
   creds: {},
   useMemory: true,
+  sfxAuto: false,
+  contextAware: true,
 };

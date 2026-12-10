@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addRevision, applyGlossary, glossaryFromText, glossaryHint, memoryLookup, memoryRecord, normKey, EMPTY_KB } from "../src/lib/knowledge";
+import { addRevision, applyGlossary, glossaryFromText, glossaryHint, memoryLookup, memoryRecord, normKey, EMPTY_KB, voiceNote, pageContextNote } from "../src/lib/knowledge";
 import { translateAll } from "../src/lib/translate";
 import { DEFAULT_SETTINGS } from "../src/lib/types";
 
@@ -43,7 +43,7 @@ describe("translateAll with glossary and memory", () => {
   const calls: string[][] = [];
   const api: any = { svcTranslate: async ({ texts }: { texts: string[] }) => { calls.push(texts); return texts.map((t) => `T(${t})`); } };
   const s = { ...DEFAULT_SETTINGS, translateProvider: "google_cloud_translation", creds: { google_cloud_translation: { apiKey: "k" } } };
-  const kb = { glossary: [{ from: "ルフィ", to: "Luffy" }], memory: memoryRecord({}, [{ src: "ドーン！", to: "BOOM!" }]) };
+  const kb = { glossary: [{ from: "ルフィ", to: "Luffy" }], memory: memoryRecord({}, [{ src: "ドーン！", to: "BOOM!" }]), voices: [] };
 
   it("uses memory and glossary first, sends repeats once, and keeps the order", async () => {
     calls.length = 0;
@@ -158,5 +158,41 @@ describe("bubble shape", () => {
     expect(w.lines.join(" ")).toBe("one two three four five six seven eight nine ten eleven twelve thirteen fourteen");
     expect(w.ys[0]!).toBeLessThan(w.ys[1]!);
     for (const x of w.xs) expect(Math.abs(x - 200)).toBeLessThan(30);
+  });
+});
+
+import { looksLikeSfx, noteBox } from "../src/lib/sfx";
+describe("sound effects", () => {
+  it("spots short katakana effects but not dialogue", () => {
+    for (const t of ["ドーン！", "バキッ", "ゴゴゴゴ…", "ドン ドン"]) expect(looksLikeSfx(t)).toBe(true);
+    for (const t of ["こんにちは！", "ありがとう", "本当にそうなの？", "", "ハロー、ワールドをよろしくお願いします"]) expect(looksLikeSfx(t)).toBe(false);
+  });
+  it("puts the note below the effect, or above at the page bottom, always inside the page", () => {
+    const below = noteBox({ x: 100, y: 100, w: 200, h: 120 }, 600, 800);
+    expect(below.cy - below.h / 2).toBeGreaterThanOrEqual(220);
+    const above = noteBox({ x: 100, y: 700, w: 200, h: 98 }, 600, 800);
+    expect(above.cy + above.h / 2).toBeLessThanOrEqual(700);
+    const edge = noteBox({ x: 0, y: 10, w: 30, h: 30 }, 600, 800);
+    expect(edge.cx - edge.w / 2).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("context and voices", () => {
+  it("builds a speaker note", () => {
+    expect(voiceNote("Zoro", [{ name: "zoro", note: "blunt" }])).toBe("The speaker is Zoro. Their voice: blunt.");
+    expect(voiceNote("Nami", [])).toBe("The speaker is Nami.");
+    expect(voiceNote("", [])).toBe("");
+  });
+  it("builds a page note, and none for a single line", () => {
+    expect(pageContextNote(["a"])).toBe("");
+    expect(pageContextNote(["one", "two"])).toContain("1. one\n2. two");
+  });
+  it("sends notes and context to the service", async () => {
+    let got: any;
+    const api: any = { svcTranslate: async (r: any) => { got = r; return r.texts.map((t: string) => `T:${t}`); } };
+    const s = { ...DEFAULT_SETTINGS, translateProvider: "cohere_translate", contextAware: true, creds: { cohere_translate: { apiKey: "k" } } } as any;
+    await translateAll(["こんにちは", "やあ"], s, api, () => {}, undefined, { kb: { glossary: [], memory: {}, voices: [] }, notes: ["The speaker is Zoro.", ""], context: ["こんにちは", "やあ"] });
+    expect(got.notes[0]).toContain("Zoro");
+    expect(got.context).toContain("1. こんにちは");
   });
 });

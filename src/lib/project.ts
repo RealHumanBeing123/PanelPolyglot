@@ -30,6 +30,9 @@ export function cleanItem(r: any, i = 0): TextItem {
   if (typeof r?.customFont === "string" && r.customFont) it.customFont = r.customFont;
   const sh = r?.shape;
   if (sh && Array.isArray(sh.left) && Array.isArray(sh.right) && sh.left.length === sh.right.length && sh.left.length > 0 && sh.left.every(Number.isFinite) && sh.right.every(Number.isFinite)) it.shape = { y0: num(sh.y0, 0), step: Math.max(1, num(sh.step, 2)), left: sh.left, right: sh.right };
+  if (typeof r?.speaker === "string" && r.speaker.trim()) it.speaker = r.speaker.trim();
+  if (r?.sfx === true) it.sfx = true;
+  if (r?.sfxPrev && typeof r.sfxPrev === "object") it.sfxPrev = { cx: num(r.sfxPrev.cx, it.cx), cy: num(r.sfxPrev.cy, it.cy), w: num(r.sfxPrev.w, it.w), h: num(r.sfxPrev.h, it.h), rot: num(r.sfxPrev.rot, 0) };
   if (typeof r?.edited === "boolean") it.edited = r.edited;
   if (Array.isArray(r?.history)) it.history = r.history.filter((h: any) => typeof h?.text === "string").map((h: any) => ({ text: h.text, at: num(h.at, 0), via: h.via ?? "edit" }));
   return it;

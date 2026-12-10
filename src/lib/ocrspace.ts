@@ -9,10 +9,10 @@ export interface Api {
   translateMyMemory(args: { text: string; source: string; target: string; email: string }): Promise<string>;
   ollama(args: { url: string; model: string; system: string; prompt: string }): Promise<string>;
   svcOcr(args: { provider: string; creds: Record<string, string>; image: string; mime: string; lang: string }): Promise<{ lines: { text: string; box?: Box }[]; rel: boolean; demo?: boolean }>;
-  svcTranslate(args: { provider: string; creds: Record<string, string>; texts: string[]; source: string; target: string }): Promise<string[]>;
+  svcTranslate(args: { provider: string; creds: Record<string, string>; texts: string[]; source: string; target: string; notes?: string[]; context?: string }): Promise<string[]>;
   svcUsage(args: { deeplKey?: string }): Promise<{ used: Record<string, number>; live: { deepl?: { used: number; limit: number } } | null; month: string }>;
-  loadStore(name: "glossary" | "memory" | "usage"): Promise<any>;
-  saveStore(name: "glossary" | "memory", data: unknown): Promise<void>;
+  loadStore(name: "glossary" | "memory" | "voices" | "usage"): Promise<any>;
+  saveStore(name: "glossary" | "memory" | "voices", data: unknown): Promise<void>;
   getSettings(): Promise<Partial<Settings>>;
   saveSettings(s: Settings): Promise<void>;
   openProject(): Promise<{ name: string; data: Uint8Array } | null>;

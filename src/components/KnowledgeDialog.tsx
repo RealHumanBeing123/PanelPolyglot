@@ -5,7 +5,7 @@ import { glossaryFromText, glossaryToText, type GlossaryEntry, type Knowledge } 
 interface Props { kb: Knowledge; onChange(kb: Knowledge): void; onClose(): void }
 
 export function KnowledgeDialog({ kb, onChange, onClose }: Props) {
-  const [tab, setTab] = useState<"glossary" | "memory">("glossary");
+  const [tab, setTab] = useState<"glossary" | "memory" | "voices">("glossary");
   const [bulk, setBulk] = useState("");
   const [find, setFind] = useState("");
   const [sure, setSure] = useState(false);
@@ -36,6 +36,7 @@ export function KnowledgeDialog({ kb, onChange, onClose }: Props) {
         <div className="seg" role="tablist" aria-label="Section" style={{ marginBottom: 14 }}>
           <button role="tab" aria-selected={tab === "glossary"} className={tab === "glossary" ? "on" : ""} onClick={() => setTab("glossary")}>Glossary ({kb.glossary.length})</button>
           <button role="tab" aria-selected={tab === "memory"} className={tab === "memory" ? "on" : ""} onClick={() => setTab("memory")}>Memory ({entries.length})</button>
+          <button role="tab" aria-selected={tab === "voices"} className={tab === "voices" ? "on" : ""} onClick={() => setTab("voices")}>Voices ({kb.voices.length})</button>
         </div>
 
         {tab === "glossary" ? (
@@ -59,6 +60,22 @@ export function KnowledgeDialog({ kb, onChange, onClose }: Props) {
             <label htmlFor="pp-bulk" style={{ fontSize: 13, fontWeight: 600 }}>Paste a list</label>
             <textarea id="pp-bulk" className="field" rows={4} placeholder={"ルフィ → Luffy\nゾロ → Zoro\nゴムゴムの → Gomu Gomu no"} value={bulk} onChange={(e) => setBulk(e.target.value)} />
             <div className="row" style={{ marginTop: 8 }}><button className="btn" disabled={!glossaryFromText(bulk).length} onClick={addBulk}>Add these terms</button><span className="muted" style={{ fontSize: 12 }}>One per line. Use → or = between the two parts.</span></div>
+          </>
+        ) : tab === "voices" ? (
+          <>
+            <p style={{ fontSize: 13, margin: "0 0 10px" }}>How each character talks. Pick a speaker on a text box and these notes are sent with it. Only the AI translators (Cohere, local AI) can use them; the other services ignore them.</p>
+            <div className="kb-list" role="list">
+              {kb.voices.length === 0 && <p className="placeholder">No characters yet. Add one, for example <b>Zoro</b> → <i>blunt, short sentences, no politeness</i>.</p>}
+              {kb.voices.map((v, i) => (
+                <div className="kb-row" role="listitem" key={i}>
+                  <input className="field" aria-label="Character name" placeholder="Name" value={v.name} onChange={(e) => onChange({ ...kb, voices: kb.voices.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
+                  <span aria-hidden="true">→</span>
+                  <input className="field" aria-label={`How ${v.name || "this character"} talks`} placeholder="How they talk" value={v.note} onChange={(e) => onChange({ ...kb, voices: kb.voices.map((x, j) => (j === i ? { ...x, note: e.target.value } : x)) })} />
+                  <button className="btn icon" aria-label={`Remove ${v.name || "character"}`} onClick={() => onChange({ ...kb, voices: kb.voices.filter((_, j) => j !== i) })}>✕</button>
+                </div>
+              ))}
+            </div>
+            <div className="row" style={{ marginTop: 10 }}><button className="btn" onClick={() => onChange({ ...kb, voices: [...kb.voices, { name: "", note: "" }] })}>Add a character</button></div>
           </>
         ) : (
           <>

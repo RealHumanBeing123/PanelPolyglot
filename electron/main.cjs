@@ -41,7 +41,7 @@ function writeSettings(s) {
 }
 
 // Small JSON files next to the settings: the glossary, the translation memory and the usage counters.
-const STORES = ["glossary", "memory", "usage"];
+const STORES = ["glossary", "memory", "voices", "usage"];
 const storePath = (name) => path.join(app.getPath("userData"), `${name}.json`);
 function loadStore(name, fallback) {
   if (!STORES.includes(name)) throw new Error("Unknown store");
@@ -116,8 +116,8 @@ function registerIpc() {
     addUsage(provider, 1, isDemo(creds));
     return r;
   });
-  ipcMain.handle("svc:translate", async (_e, { provider, creds, texts, source, target }) => {
-    const r = await runTranslate(ctx, String(provider), creds || {}, { texts, source, target });
+  ipcMain.handle("svc:translate", async (_e, { provider, creds, texts, source, target, notes, context }) => {
+    const r = await runTranslate(ctx, String(provider), creds || {}, { texts, source, target, notes, context });
     addUsage(provider, CALL_UNIT.has(provider) ? texts.length : texts.reduce((a, t) => a + t.length, 0), isDemo(creds));
     return r.texts;
   });

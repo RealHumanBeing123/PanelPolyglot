@@ -9,7 +9,7 @@ import { TextPanel } from "./components/TextPanel";
 import { ensureFonts } from "./lib/fonts";
 import { applyTheme, followSystem } from "./lib/theme";
 import { addRevision, EMPTY_KB, memoryRecord, type Knowledge } from "./lib/knowledge";
-import { analyzePage, boxArea, cleanBox, redetectItem, resetWork, retranslateItem, translateTexts, uid } from "./lib/pipeline";
+import { analyzePage, boxArea, cleanBox, disableSfx, enableSfx, redetectItem, resetWork, retranslateItem, translateTexts, uid } from "./lib/pipeline";
 import { providerById } from "./lib/providers";
 import { buildProject, parseProject } from "./lib/project";
 import { bubbleShape } from "./lib/shape";
@@ -74,15 +74,15 @@ export default function App() {
   const setKb = (fn: (k: Knowledge) => Knowledge) => { const n = fn(kbRef.current); kbRef.current = n; setKbState(n); };
   const remember = (pairs: { src: string; to: string }[]) => { if (pairs.length) setKb((k) => ({ ...k, memory: memoryRecord(k.memory, pairs) })); };
   useEffect(() => {
-    Promise.all([window.api.loadStore("glossary"), window.api.loadStore("memory")]).then(([g, m]) => {
-      const n = { glossary: Array.isArray(g) ? g : [], memory: m && typeof m === "object" ? m : {} };
+    Promise.all([window.api.loadStore("glossary"), window.api.loadStore("memory"), window.api.loadStore("voices")]).then(([g, m, v]) => {
+      const n = { glossary: Array.isArray(g) ? g : [], memory: m && typeof m === "object" ? m : {}, voices: Array.isArray(v) ? v : [] };
       kbRef.current = n; setKbState(n); kbLoaded.current = true;
     }).catch(() => { kbLoaded.current = true; });
   }, []);
   // save the glossary / memory a moment after they change
   useEffect(() => {
     if (!kbLoaded.current) return;
-    const t = setTimeout(() => { void window.api.saveStore("glossary", kb.glossary); void window.api.saveStore("memory", kb.memory); }, 500);
+    const t = setTimeout(() => { void window.api.saveStore("glossary", kb.glossary); void window.api.saveStore("memory", kb.memory); void window.api.saveStore("voices", kb.voices); }, 500);
     return () => clearTimeout(t);
   }, [kb]);
 
@@ -208,7 +208,7 @@ export default function App() {
     if (!page || !it || boxBusy || scanRunning.current) return;
     setBoxBusy({ id, what: "translate" }); setErr("");
     try {
-      const text = await retranslateItem(it, settings, window.api, () => {}, kbRef.current);
+      const text = await retranslateItem(it, settings, window.api, () => {}, kbRef.current, page.items.map((i) => i.original));
       if (!text) throw new Error("The service returned an empty translation.");
       begin("items");
       patchItem(id, { text, edited: false, history: addRevision(it.history, text, "retranslate") });
@@ -242,6 +242,15 @@ export default function App() {
     begin("items");
     patchItem(id, { text: rev.text, edited: true, history: addRevision(it.history, rev.text, "restore") });
     if (it.original && rev.text.trim()) remember([{ src: it.original, to: rev.text }]);
+  }
+  /** Sound-effect mode: keep the original lettering and show the translation as a small note beside it. */
+  function toggleSfx(id: string) {
+    const it = itemOf(id);
+    if (!page || !it) return;
+    begin("paint");
+    const n = it.sfx ? disableSfx(page, it, settings.autoClean) : enableSfx(page, it);
+    setItems((xs) => xs.map((x) => (x.id === id ? n : x)));
+    rerender();
   }
   /** Switches a box between following the bubble outline and filling its plain rectangle. */
   function toggleShape(id: string) {
@@ -281,7 +290,7 @@ export default function App() {
     const todo = p.items.filter((i) => i.original.trim() && !(o.keepEdited && i.edited));
     if (!p.items.length) return "Skipped: no text boxes on this page";
     if (!todo.length) return "Skipped: nothing to re-translate";
-    const res = await translateTexts(todo.map((i) => i.original), settings, window.api, progress, kbRef.current, !o.useMemory);
+    const res = await translateTexts(todo.map((i) => i.original), settings, window.api, progress, kbRef.current, !o.useMemory, { speakers: todo.map((i) => i.speaker), context: p.items.map((i) => i.original) });
     (p.undo as unknown as Snap[]).push({ items: p.items.map((i) => ({ ...i })) });
     let changed = 0;
     const byId = new Map(todo.map((it, k) => [it.id, res[k]!]));
@@ -548,7 +557,7 @@ export default function App() {
           <TextPanel
             items={page?.items ?? []} selId={selId} err={err}
             onSelect={setSelId} onPatch={patchItem} onSnap={() => begin("items")} onDelete={deleteItem} onReclean={recleanItem} onDismiss={() => setErr("")}
-            boxBusy={boxBusy} onRetranslate={retranslateBox} onRedetect={redetectBox} onCommit={commitText} onRestore={restoreRevision} onStyleAll={applyStyleToAll} onToggleShape={toggleShape} onReorder={reorderItems} onNudge={nudgeItemBy} onExportScript={exportScript}
+            boxBusy={boxBusy} onRetranslate={retranslateBox} onRedetect={redetectBox} onCommit={commitText} onRestore={restoreRevision} onStyleAll={applyStyleToAll} onToggleShape={toggleShape} onToggleSfx={toggleSfx} voiceNames={kb.voices.map((v) => v.name).filter(Boolean)} onReorder={reorderItems} onNudge={nudgeItemBy} onExportScript={exportScript}
           />
         )}
       </div>

@@ -123,3 +123,40 @@ describe("script export and order", () => {
     expect(nudgeItem(xs, "a", -1)).toBe(xs);
   });
 });
+
+import { bubbleShape, extentOf, spanAt, wrapShaped } from "../src/lib/shape";
+describe("bubble shape", () => {
+  // grey page with a white oval bubble (centre 200,150; radii 170 x 110) and a text area in the middle
+  const W = 400, H = 300;
+  const data = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const inside = ((x - 200) / 170) ** 2 + ((y - 150) / 110) ** 2 <= 1;
+    const v = inside ? 255 : 120, i = (y * W + x) * 4;
+    data[i] = data[i + 1] = data[i + 2] = v; data[i + 3] = 255;
+  }
+  const img = { data, width: W, height: H };
+  const box = { x: 130, y: 120, w: 140, h: 60 };
+  it("measures a narrower bubble near the top and bottom than in the middle", () => {
+    const sh = bubbleShape(img, box)!;
+    expect(sh).not.toBeNull();
+    const mid = spanAt(sh, 150)!, top = spanAt(sh, 62)!;
+    expect(mid[1] - mid[0]).toBeGreaterThan(top[1] - top[0]);
+    const [a, b] = extentOf(sh);
+    expect(a).toBeLessThan(120); expect(b).toBeGreaterThan(180);
+  });
+  it("gives no shape on a busy background", () => {
+    const noisy = { data: data.map((v, i) => (i % 4 === 3 ? 255 : ((i >> 2) * 37) % 256)), width: W, height: H };
+    expect(bubbleShape(noisy, box)).toBeNull();
+  });
+  it("wraps text into a diamond: short first and last lines, longer in the middle", () => {
+    const sh = bubbleShape(img, box)!;
+    const w = wrapShaped("one two three four five six seven eight nine ten eleven twelve thirteen fourteen", (s) => s.length * 8, sh, 150, 20);
+    expect(w.lines.length).toBeGreaterThanOrEqual(3);
+    const mid = w.widths[Math.floor(w.lines.length / 2)]!;
+    expect(w.widths[0]!).toBeLessThanOrEqual(mid);
+    expect(w.widths[w.lines.length - 1]!).toBeLessThanOrEqual(mid);
+    expect(w.lines.join(" ")).toBe("one two three four five six seven eight nine ten eleven twelve thirteen fourteen");
+    expect(w.ys[0]!).toBeLessThan(w.ys[1]!);
+    for (const x of w.xs) expect(Math.abs(x - 200)).toBeLessThan(30);
+  });
+});

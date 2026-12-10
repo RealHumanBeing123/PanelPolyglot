@@ -7,6 +7,7 @@ import { EMPTY_KB, addRevision, type Knowledge } from "./knowledge";
 import type { Api } from "./ocrspace";
 import { runOcr, runOcrOnBox } from "./ocr";
 import { fitFontSize } from "./render";
+import { bubbleShape } from "./shape";
 import { translateAll, type Translated } from "./translate";
 import type { Box, Page, Settings, TextItem } from "./types";
 
@@ -93,6 +94,8 @@ export async function analyzePage(
       bold: false, italic: false, underline: false, source: r.box,
       history: addRevision(undefined, tr.text.trim(), tr.via === "memory" ? "memory" : "scan"),
     };
+    const shape = bubbleShape(img as RGBA, box);
+    if (shape) item.shape = shape;
     item.size = fitFontSize(item);
     return item;
   });

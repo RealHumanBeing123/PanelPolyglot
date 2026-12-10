@@ -9,9 +9,11 @@ import { TextPanel } from "./components/TextPanel";
 import { ensureFonts } from "./lib/fonts";
 import { applyTheme, followSystem } from "./lib/theme";
 import { addRevision, EMPTY_KB, memoryRecord, type Knowledge } from "./lib/knowledge";
-import { analyzePage, cleanBox, redetectItem, resetWork, retranslateItem, translateTexts, uid } from "./lib/pipeline";
+import { analyzePage, boxArea, cleanBox, redetectItem, resetWork, retranslateItem, translateTexts, uid } from "./lib/pipeline";
 import { providerById } from "./lib/providers";
 import { buildProject, parseProject } from "./lib/project";
+import { bubbleShape } from "./lib/shape";
+import type { RGBA } from "./lib/cleaner";
 import { moveItem, nudgeItem, scriptToCsv, scriptToText } from "./lib/script";
 import { drawItem, fitFontSize } from "./lib/render";
 import { DEFAULT_SETTINGS, type Page, type Revision, type Settings, type TextItem } from "./lib/types";
@@ -124,7 +126,9 @@ export default function App() {
       return { ...p, items: p.items.map((it) => {
         if (it.id !== id) return it;
         const n = { ...it, ...patch };
-        const sizeAffecting = ["text", "font", "customFont", "lineHeight", "w", "h", "bold", "italic", "autoFit", "outline", "outlineWidth"].some((k) => k in patch);
+        // moving, resizing or rotating by hand takes the text off the bubble outline and back to the plain box
+        if (!("shape" in patch) && ["cx", "cy", "w", "h", "rot"].some((k) => k in patch)) delete n.shape;
+        const sizeAffecting = ["text", "font", "customFont", "lineHeight", "w", "h", "bold", "italic", "autoFit", "outline", "outlineWidth", "shape"].some((k) => k in patch);
         if (n.autoFit && sizeAffecting && !("size" in patch)) n.size = fitFontSize(n);
         return n;
       }) };
@@ -238,6 +242,16 @@ export default function App() {
     begin("items");
     patchItem(id, { text: rev.text, edited: true, history: addRevision(it.history, rev.text, "restore") });
     if (it.original && rev.text.trim()) remember([{ src: it.original, to: rev.text }]);
+  }
+  /** Switches a box between following the bubble outline and filling its plain rectangle. */
+  function toggleShape(id: string) {
+    const it = itemOf(id);
+    if (!page || !it) return;
+    begin("items");
+    if (it.shape) { patchItem(id, { shape: undefined }); return; }
+    const sh = bubbleShape(page.work.getContext("2d")!.getImageData(0, 0, page.w, page.h) as unknown as RGBA, boxArea(it));
+    if (!sh) { setErr("This bubble has no clear outline to follow (the background behind the text is busy), so the plain box is used."); return; }
+    patchItem(id, { shape: sh });
   }
   function applyStyleToAll(id: string) {
     const src = itemOf(id);
@@ -534,7 +548,7 @@ export default function App() {
           <TextPanel
             items={page?.items ?? []} selId={selId} err={err}
             onSelect={setSelId} onPatch={patchItem} onSnap={() => begin("items")} onDelete={deleteItem} onReclean={recleanItem} onDismiss={() => setErr("")}
-            boxBusy={boxBusy} onRetranslate={retranslateBox} onRedetect={redetectBox} onCommit={commitText} onRestore={restoreRevision} onStyleAll={applyStyleToAll} onReorder={reorderItems} onNudge={nudgeItemBy} onExportScript={exportScript}
+            boxBusy={boxBusy} onRetranslate={retranslateBox} onRedetect={redetectBox} onCommit={commitText} onRestore={restoreRevision} onStyleAll={applyStyleToAll} onToggleShape={toggleShape} onReorder={reorderItems} onNudge={nudgeItemBy} onExportScript={exportScript}
           />
         )}
       </div>

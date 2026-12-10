@@ -28,6 +28,8 @@ export function cleanItem(r: any, i = 0): TextItem {
   if (typeof r?.outlineHex === "string") it.outlineHex = r.outlineHex;
   if (typeof r?.lineHeight === "number") it.lineHeight = r.lineHeight;
   if (typeof r?.customFont === "string" && r.customFont) it.customFont = r.customFont;
+  const sh = r?.shape;
+  if (sh && Array.isArray(sh.left) && Array.isArray(sh.right) && sh.left.length === sh.right.length && sh.left.length > 0 && sh.left.every(Number.isFinite) && sh.right.every(Number.isFinite)) it.shape = { y0: num(sh.y0, 0), step: Math.max(1, num(sh.step, 2)), left: sh.left, right: sh.right };
   if (typeof r?.edited === "boolean") it.edited = r.edited;
   if (Array.isArray(r?.history)) it.history = r.history.filter((h: any) => typeof h?.text === "string").map((h: any) => ({ text: h.text, at: num(h.at, 0), via: h.via ?? "edit" }));
   return it;

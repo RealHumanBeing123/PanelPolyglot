@@ -21,6 +21,7 @@ interface Props {
   onCommit(id: string): void;
   onRestore(id: string, rev: Revision): void;
   onStyleAll(id: string): void;
+  onToggleShape(id: string): void;
   onReorder(fromId: string, toId: string): void;
   onNudge(id: string, dir: -1 | 1): void;
   onExportScript(kind: "csv" | "txt"): void;
@@ -29,7 +30,7 @@ interface Props {
 const VIA: Record<Revision["via"], string> = { scan: "First translation", edit: "You edited", retranslate: "Translated again", redetect: "Read again", memory: "From memory", restore: "Restored", bulk: "Batch re-run" };
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDelete, onReclean, onDismiss, boxBusy, onRetranslate, onRedetect, onCommit, onRestore, onStyleAll, onReorder, onNudge, onExportScript }: Props) {
+export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDelete, onReclean, onDismiss, boxBusy, onRetranslate, onRedetect, onCommit, onRestore, onStyleAll, onToggleShape, onReorder, onNudge, onExportScript }: Props) {
   const drag = useRef<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const sel = items.find((i) => i.id === selId) ?? null;
@@ -179,6 +180,9 @@ export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDele
               </div>
             </div>
 
+            <div className="prop-actions tight">
+              <button className="btn" aria-pressed={!!sel.shape} title={sel.shape ? "The text follows the curve of the bubble. Click to use the plain box instead." : "Make the text follow the curve of the bubble (shorter lines at the top and bottom of an oval)"} onClick={() => onToggleShape(sel.id)}>{sel.shape ? "Following bubble outline" : "Follow bubble outline"}</button>
+            </div>
             <div className="prop-actions tight">
               <button className="btn" disabled={items.indexOf(sel) <= 0} title="Earlier in the script and reading order" onClick={() => onNudge(sel.id, -1)}>Move up</button>
               <button className="btn" disabled={items.indexOf(sel) >= items.length - 1} title="Later in the script and reading order" onClick={() => onNudge(sel.id, 1)}>Move down</button>

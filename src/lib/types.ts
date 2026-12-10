@@ -1,3 +1,5 @@
+import type { Shape } from "./shape";
+
 export interface Box { x: number; y: number; w: number; h: number }
 
 /** A piece of text found by OCR, before grouping. */
@@ -32,6 +34,8 @@ export interface TextItem {
   /** true once the person typed in the translation (bulk re-translate can leave these alone) */
   edited?: boolean;
   history?: Revision[];
+  /** how wide the speech bubble is at each height; text then follows its outline (dropped when the box is moved or resized by hand) */
+  shape?: Shape;
   /** where the original text was (used by the cleaner) */
   source: Box;
 }

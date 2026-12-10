@@ -307,3 +307,4 @@ textarea.field.mono { font-family: Consolas, "Courier New", monospace; font-size
 .estimate { margin-top: 12px; padding: 8px 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); }
 .estimate p { margin: 2px 0; font-size: 12.5px; }
 .estimate p.over { color: var(--danger, #b3261e); font-weight: 600; }
+.eyedrop { padding: 4px 6px; }

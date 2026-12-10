@@ -364,4 +364,23 @@ async function runTranslate(ctx, provider, creds, args) {
   return { texts };
 }
 
-module.exports = { runOcr, runTranslate, signV4, isDemo, OCR_IDS: Object.keys(OCR), TRANSLATE_IDS: Object.keys(TRANSLATE) };
+/** Clipdrop "Cleanup": send the picture and a mask (white = remove), get the picture back with those parts filled in. */
+async function clipdrop(ctx, c, { image, mask }) {
+  need(c, "Clipdrop", ["apiKey"]);
+  const form = new FormData();
+  form.append("image_file", new Blob([Buffer.from(image, "base64")], { type: "image/png" }), "image.png");
+  form.append("mask_file", new Blob([Buffer.from(mask, "base64")], { type: "image/png" }), "mask.png");
+  form.append("mode", "quality");
+  const res = await ctx.fetch("https://clipdrop-api.co/cleanup/v1", { method: "POST", headers: { "x-api-key": c.apiKey.trim() }, body: form });
+  if (!res.ok) throw new Error(`Clipdrop returned HTTP ${res.status}: ${(await res.text()).slice(0, 160)}`);
+  return { image: Buffer.from(await res.arrayBuffer()).toString("base64"), mime: res.headers.get("content-type") || "image/png" };
+}
+const INPAINT = { clipdrop };
+async function runInpaint(ctx, provider, creds, args) {
+  if (isDemo(creds)) return { demo: true };
+  const fn = INPAINT[provider];
+  if (!fn) throw new Error(`Unknown cleaning service: ${provider}`);
+  return fn(ctx, creds ?? {}, args);
+}
+
+module.exports = { runInpaint, runOcr, runTranslate, signV4, isDemo, OCR_IDS: Object.keys(OCR), TRANSLATE_IDS: Object.keys(TRANSLATE) };

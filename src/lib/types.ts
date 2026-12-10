@@ -85,6 +85,8 @@ export interface Settings {
   /** send the other lines of the page to AI translators (Ollama, Cohere) as context */
   contextAware: boolean;
   /** a second service to continue with when the chosen one fails or runs out ("" = none) */
+  /** how text over artwork is removed: the built-in method, or an AI inpainting service */
+  inpaint: "classic" | "clipdrop";
   fallbackOcr: string;
   fallbackTranslate: string;
 }
@@ -107,6 +109,7 @@ export const DEFAULT_SETTINGS: Settings = {
   useMemory: true,
   sfxAuto: false,
   contextAware: true,
+  inpaint: "classic",
   fallbackOcr: "",
   fallbackTranslate: "",
 };

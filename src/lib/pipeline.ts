@@ -3,6 +3,7 @@ import { cleanRegion, estimateBackground, fitRectInBubble, suggestTextColor, typ
 import { guessEmotion } from "./emotion";
 import { FONTS } from "./fonts";
 import { groupLines } from "./grouping";
+import { aiInpaintRegions } from "./inpaint";
 import { EMPTY_KB, addRevision, voiceNote, type Knowledge } from "./knowledge";
 import type { Api } from "./ocrspace";
 import { runOcr, runOcrOnBox } from "./ocr";
@@ -108,8 +109,12 @@ export async function analyzePage(
   resetWork(page);
   const g = page.work.getContext("2d")!;
   const img = g.getImageData(0, 0, page.w, page.h);
-  const bgs = regions.map((r) => (s.autoClean ? cleanRegion(img as RGBA, r.box).bg : estimateBackground(img as RGBA, r.box).color));
-  if (s.autoClean) g.putImageData(img, 0, 0);
+  const cleaned = regions.map((r) => (s.autoClean ? cleanRegion(img as RGBA, r.box) : null));
+  const bgs = regions.map((r, i) => cleaned[i]?.bg ?? estimateBackground(img as RGBA, r.box).color);
+  if (s.autoClean) {
+    g.putImageData(img, 0, 0);
+    await aiInpaintRegions(page, cleaned, s, api, progress); // optional; keeps the result above if it fails
+  }
 
   progress("Fitting text to the bubbles…");
   const medianLH = [...regions].map((r) => r.lineHeight).sort((a, b) => a - b)[regions.length >> 1] ?? 1;

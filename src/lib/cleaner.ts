@@ -147,7 +147,7 @@ function inpaint(img: RGBA, win: Box, mask: Uint8Array) {
   }
 }
 
-export interface CleanResult { flat: boolean; coverage: number; bg: [number, number, number] }
+export interface CleanResult { flat: boolean; coverage: number; bg: [number, number, number]; /** the area that was looked at and which pixels in it were text (1 = text); only when text was found */ win?: Box; mask?: Uint8Array }
 
 /**
  * Erases the text inside `box` (the OCR box) in place.
@@ -193,7 +193,7 @@ export function cleanRegion(img: RGBA, box: Box): CleanResult {
   } else {
     inpaint(img, win, mask);
   }
-  return { flat: bg.flat, coverage: covered / mask.length, bg: bg.color };
+  return { flat: bg.flat, coverage: covered / mask.length, bg: bg.color, win, mask };
 }
 
 /**

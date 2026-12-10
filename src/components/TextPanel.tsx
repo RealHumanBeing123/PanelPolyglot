@@ -35,6 +35,18 @@ interface Props {
 const VIA: Record<Revision["via"], string> = { scan: "First translation", edit: "You edited", retranslate: "Translated again", redetect: "Read again", memory: "From memory", restore: "Restored", bulk: "Batch re-run" };
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
+type EyeDropperCtor = new () => { open(o?: { signal?: AbortSignal }): Promise<{ sRGBHex: string }> };
+/** Click, then click any colour anywhere on screen (for example on the page itself). Only shown where the browser supports it. */
+function Eyedropper({ label, onPick }: { label: string; onPick(hex: string): void }) {
+  const ED = (window as unknown as { EyeDropper?: EyeDropperCtor }).EyeDropper;
+  if (!ED) return null;
+  return (
+    <button type="button" className="btn icon eyedrop" title={label} aria-label={label} onClick={async () => { try { const r = await new ED().open(); onPick(r.sRGBHex); } catch { /* cancelled with Esc */ } }}>
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></svg>
+    </button>
+  );
+}
+
 export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDelete, onReclean, onDismiss, boxBusy, onRetranslate, onRedetect, onCommit, onRestore, onStyleAll, onToggleShape, onToggleSfx, onCompare, pageH, voiceNames, onReorder, onNudge, onExportScript }: Props) {
   const drag = useRef<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
@@ -150,6 +162,7 @@ export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDele
                 <label className={`pick-colour ${sel.colorHex ? "on" : ""}`} title="Choose any colour">
                   <input type="color" aria-label="Custom text colour" value={sel.colorHex || (sel.color === "black" ? "#000000" : "#ffffff")} onFocus={onSnap} onChange={(e) => onPatch(sel.id, { colorHex: e.target.value })} />Custom
                 </label>
+                <Eyedropper label="Pick the text colour from the page" onPick={(hex) => { onSnap(); onPatch(sel.id, { colorHex: hex }); }} />
               </div>
             </div>
 
@@ -167,6 +180,7 @@ export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDele
                 <label className={`pick-colour ${sel.outlineHex ? "on" : ""}`} title="Choose any outline colour">
                   <input type="color" aria-label="Custom outline colour" value={sel.outlineHex || (sel.outline === "black" ? "#000000" : "#ffffff")} onFocus={onSnap} onChange={(e) => onPatch(sel.id, { outlineHex: e.target.value })} />Custom
                 </label>
+                <Eyedropper label="Pick the outline colour from the page" onPick={(hex) => { onSnap(); onPatch(sel.id, { outlineHex: hex }); }} />
               </div>
               <div className="prow">
                 <label htmlFor="pp-thick">Thickness</label>

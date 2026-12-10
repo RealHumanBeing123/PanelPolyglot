@@ -10,6 +10,7 @@ export interface Api {
   ollama(args: { url: string; model: string; system: string; prompt: string }): Promise<string>;
   svcOcr(args: { provider: string; creds: Record<string, string>; image: string; mime: string; lang: string }): Promise<{ lines: { text: string; box?: Box }[]; rel: boolean; demo?: boolean }>;
   svcTranslate(args: { provider: string; creds: Record<string, string>; texts: string[]; source: string; target: string; notes?: string[]; context?: string }): Promise<string[]>;
+  svcInpaint(a: { provider: string; creds: Record<string, string>; image: string; mask: string }): Promise<{ demo?: boolean; image?: string; mime?: string }>;
   svcUsage(args: { deeplKey?: string }): Promise<{ used: Record<string, number>; live: { deepl?: { used: number; limit: number } } | null; month: string }>;
   loadStore(name: "glossary" | "memory" | "voices" | "usage"): Promise<any>;
   saveStore(name: "glossary" | "memory" | "voices", data: unknown): Promise<void>;

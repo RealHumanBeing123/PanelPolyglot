@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld("api", {
   ollama: call("tr:ollama"),
   svcOcr: call("svc:ocr"),
   svcTranslate: call("svc:translate"),
+  svcInpaint: call("svc:inpaint"),
   svcUsage: call("svc:usage"),
   loadStore: (name) => ipcRenderer.invoke("store:load", name),
   saveStore: (name, data) => ipcRenderer.invoke("store:save", { name, data }),

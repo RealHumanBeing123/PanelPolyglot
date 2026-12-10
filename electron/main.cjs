@@ -3,7 +3,7 @@
 const { app, BrowserWindow, protocol, ipcMain, dialog, safeStorage, Menu } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
-const { runOcr, runTranslate, isDemo } = require("./providers.cjs");
+const { runInpaint, runOcr, runTranslate, isDemo } = require("./providers.cjs");
 
 protocol.registerSchemesAsPrivileged([
   { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
@@ -120,6 +120,11 @@ function registerIpc() {
     const r = await runTranslate(ctx, String(provider), creds || {}, { texts, source, target, notes, context });
     addUsage(provider, CALL_UNIT.has(provider) ? texts.length : texts.reduce((a, t) => a + t.length, 0), isDemo(creds));
     return r.texts;
+  });
+  ipcMain.handle("svc:inpaint", async (_e, { provider, creds, image, mask }) => {
+    const r = await runInpaint(ctx, String(provider), creds || {}, { image, mask });
+    addUsage(provider, 1, isDemo(creds));
+    return r;
   });
   // What the usage meters show: local counters for every service, plus DeepL's own live numbers when a key is saved.
   ipcMain.handle("svc:usage", async (_e, { deeplKey } = {}) => {

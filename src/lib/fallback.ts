@@ -16,6 +16,8 @@ export const exhausted = new Set<string>();
 const listeners = new Set<(m: string) => void>();
 export const onFallback = (cb: (m: string) => void) => { listeners.add(cb); return () => { listeners.delete(cb); }; };
 const emit = (m: string) => listeners.forEach((l) => l(m));
+/** Lets other parts of the app show the same short notice. */
+export const notify = emit;
 
 const LOCAL: Record<string, string> = { tesseract: "the offline reader", mymemory: "MyMemory", ollama: "the local AI", opusmt: "the offline translator" };
 export const serviceName = (id: string) => providerById(id)?.label ?? LOCAL[id] ?? id;

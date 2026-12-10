@@ -176,3 +176,23 @@ describe("retry and fallback", () => {
     await expect(withFallback({ kind: "ocr", primary: "a", backup: "b", sleep: nap }, async (id) => { throw new Error("bad " + id); })).rejects.toThrow("bad b");
   });
 });
+
+describe("inpainting (Clipdrop)", () => {
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  it("sends image and mask with the key header and returns the picture", async () => {
+    const f = fake(() => new Response(png, { status: 200, headers: { "content-type": "image/png" } }));
+    const r = await P.runInpaint(f.ctx, "clipdrop", { apiKey: " k1 " }, { image: png.toString("base64"), mask: png.toString("base64") });
+    expect(f.calls[0]!.url).toBe("https://clipdrop-api.co/cleanup/v1");
+    expect(f.calls[0]!.init.headers["x-api-key"]).toBe("k1");
+    const form = f.calls[0]!.init.body as FormData;
+    expect(form.get("image_file")).toBeInstanceOf(Blob); expect(form.get("mask_file")).toBeInstanceOf(Blob);
+    expect(r.image).toBe(png.toString("base64"));
+  });
+  it("shows the service's error, and a demo key never calls out", async () => {
+    const f = fake(() => json({ error: "no credits" }, 402));
+    await expect(P.runInpaint(f.ctx, "clipdrop", { apiKey: "k" }, { image: "AA", mask: "AA" })).rejects.toThrow(/402/);
+    const g = fake(() => json({}));
+    expect(await P.runInpaint(g.ctx, "clipdrop", { apiKey: "demo-apiKey" }, { image: "AA", mask: "AA" })).toEqual({ demo: true });
+    expect(g.calls.length).toBe(0);
+  });
+});

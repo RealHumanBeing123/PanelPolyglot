@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { providerById, usableServices } from "../lib/providers";
+import { credsFor, isDemoCreds, providerById, usableServices, withCreds } from "../lib/providers";
 import { applyTheme } from "../lib/theme";
 import type { Settings } from "../lib/types";
 import { ServiceCreds, ServicePicker, UsageOverview, type UsageInfo } from "./ServiceFields";
@@ -103,6 +103,17 @@ export function SettingsDialog({ settings, onSave, onClose, onOpenKnowledge }: P
           <label>Sound effects</label>
           <label style={{ display: "flex", gap: 8 }}><input type="checkbox" checked={s.sfxAuto} onChange={(e) => set("sfxAuto", e.target.checked)} /> Keep short katakana effects (ドーン！) and add a small translated note</label>
           <label style={{ display: "flex", gap: 8 }}><input type="checkbox" checked={s.contextAware} onChange={(e) => set("contextAware", e.target.checked)} /> Send the other lines of the page to AI translators (Cohere, local AI) so names and tone stay consistent</label>
+          <label htmlFor="pp-inpaint">Text over artwork</label>
+          <select id="pp-inpaint" className="field" value={s.inpaint} onChange={(e) => set("inpaint", e.target.value as Settings["inpaint"])}>
+            <option value="classic">Built-in cleaner (works offline)</option>
+            <option value="clipdrop">AI inpainting with Clipdrop (online)</option>
+          </select>
+          {s.inpaint === "clipdrop" && (<>
+            <label htmlFor="pp-clipdrop">Clipdrop API key</label>
+            <input id="pp-clipdrop" className="field" type="password" autoComplete="off" spellCheck={false} value={credsFor(s, "clipdrop").apiKey ?? ""} onChange={(e) => setS((o) => withCreds(o, "clipdrop", { apiKey: e.target.value }))} />
+            <div className="hint svc-actions"><button type="button" className="linkbtn" onClick={() => setS((o) => withCreds(o, "clipdrop", { apiKey: "demo-apiKey" }))}>Use demo key</button><span>Only the busy areas behind text are sent, one small picture each; flat speech bubbles are still cleaned on this computer. If the service fails, the built-in result is kept. Not yet tried against a live account.</span></div>
+            {isDemoCreds(credsFor(s, "clipdrop")) && <div className="hint note demo" role="status">Demo mode: simulated, nothing is sent to the internet and the built-in result is used.</div>}
+          </>)}
           <label>Remove original text</label>
           <label style={{ display: "flex", gap: 8 }}><input type="checkbox" checked={s.autoClean} onChange={(e) => set("autoClean", e.target.checked)} /> Automatically wipe the old text after scanning</label>
         </div>

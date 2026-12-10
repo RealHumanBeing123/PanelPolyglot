@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addRevision, applyGlossary, glossaryFromText, glossaryHint, memoryLookup, memoryRecord, normKey, EMPTY_KB, voiceNote, pageContextNote } from "../src/lib/knowledge";
+import { pagesFromEntries } from "../src/lib/archive";
 import { boxWarnings } from "../src/lib/checks";
 import { translateAll } from "../src/lib/translate";
 import { DEFAULT_SETTINGS } from "../src/lib/types";
@@ -209,5 +210,14 @@ describe("readability warnings", () => {
   it("flags very long translations, ignores empty boxes", () => {
     expect(boxWarnings(mk({ text: "x".repeat(60) }), [], 1000).map((w) => w.kind)).toContain("long");
     expect(boxWarnings(mk({ text: "" , size: 5 }), [], 1000)).toEqual([]);
+  });
+});
+
+describe("archives", () => {
+  it("orders pages naturally and names them after the archive", () => {
+    const e = (path: string) => ({ path, data: new Uint8Array([1]) });
+    const r = pagesFromEntries("Vol 1.cbz", [e("c/p10.png"), e("c/p2.jpg"), e("c/readme.txt"), e("c/p1.png"), e("__MACOSX/x.png")]);
+    expect(r.map((x) => x.name)).toEqual(["Vol 1-1.png", "Vol 1-2.jpg", "Vol 1-3.png"]);
+    expect(r[1]!.mime).toBe("image/jpeg");
   });
 });

@@ -168,11 +168,11 @@ function registerIpc() {
   ipcMain.handle("file:openImages", async (e) => {
     const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), {
       title: "Open images", properties: ["openFile", "multiSelections"],
-      filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "bmp", "gif"] }],
+      filters: [{ name: "Images, PDFs and comic archives", extensions: ["png", "jpg", "jpeg", "webp", "bmp", "gif", "pdf", "cbz", "cbr", "zip", "rar"] }, { name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "bmp", "gif"] }],
     });
     if (r.canceled) return [];
     const mimes = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".bmp": "image/bmp", ".gif": "image/gif" };
-    return r.filePaths.map((p) => ({ name: path.basename(p), data: fs.readFileSync(p), mime: mimes[path.extname(p).toLowerCase()] || "image/png" }));
+    return r.filePaths.map((p) => ({ name: path.basename(p), data: fs.readFileSync(p), mime: mimes[path.extname(p).toLowerCase()] || "application/octet-stream" }));
   });
 
   ipcMain.handle("file:save", async (e, { name, data, filters }) => {

@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BatchDialog, type BatchOptions } from "./components/BatchDialog";
+import { expandFile } from "./lib/archive";
 import { CompareDialog } from "./components/CompareDialog";
 import { KnowledgeDialog } from "./components/KnowledgeDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
@@ -146,7 +147,9 @@ export default function App() {
       const files = await window.api.openImages();
       if (!files.length) return;
       const news: Page[] = [];
-      for (const f of files) news.push(await loadPage(f.name, f.data, f.mime));
+      try {
+        for (const f of files) for (const pg of await expandFile(f, setBusy)) news.push(await loadPage(pg.name, pg.data, pg.mime));
+      } finally { setBusy(""); }
       const merged = sortPages([...pages, ...news]);
       setPages(merged);
       switchTo(news[0]!.id, merged);
@@ -450,7 +453,7 @@ export default function App() {
         <header className="appbar">
           <div className="brand"><span className="seal" aria-hidden="true">訳</span><h1>PanelPolyglot</h1></div>
           <span className="vsep" />
-          <button className="btn primary" onClick={openImages} title="Open images (Ctrl+O)"><Icon name="open" />Open images</button>
+          <button className="btn primary" onClick={openImages} title="Open images, a PDF or a comic archive (Ctrl+O)"><Icon name="open" />Open images</button>
           <button className="btn" onClick={openProject} title="Open a saved project (Ctrl+Shift+O)">Open project</button>
           <button className="btn" disabled={!pages.length || !!busy} onClick={saveProject} title="Save all pages, boxes and history to one file (Ctrl+Shift+S)">Save project</button>
           <span className="vsep" />

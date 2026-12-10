@@ -279,3 +279,14 @@ textarea.field.mono { font-family: Consolas, "Courier New", monospace; font-size
 .head-actions { display: inline-flex; align-items: center; gap: 10px; }
 .line-row[draggable="true"] { cursor: grab; }
 .line-row.drop { box-shadow: inset 0 2px 0 var(--indigo); }
+
+/* ---- compare translations ---- */
+.cmp-src { font-weight: 600; }
+.cmp-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cmp-pick label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.cmp-pick select { width: 100%; }
+.cmp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.cmp-card { border: 1px solid var(--line, #d0d4da); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.cmp-card p { margin: 0; flex: 1; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cmp-h { font-size: 12px; font-weight: 600; color: var(--muted); }
+.cmp-err { color: var(--danger, #b3261e); font-size: 12px !important; }

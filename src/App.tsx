@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BatchDialog, type BatchOptions } from "./components/BatchDialog";
+import { CompareDialog } from "./components/CompareDialog";
 import { KnowledgeDialog } from "./components/KnowledgeDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Stage, type Tool } from "./components/Stage";
@@ -59,6 +60,7 @@ export default function App() {
   const kbRef = useRef<Knowledge>(EMPTY_KB);
   const kbLoaded = useRef(false);
   const [showKb, setShowKb] = useState(false);
+  const [compareId, setCompareId] = useState<string | null>(null);
   const [showBatch, setShowBatch] = useState(false);
   const [boxBusy, setBoxBusy] = useState<{ id: string; what: "translate" | "read" } | null>(null);
   const [, force] = useState(0);
@@ -557,7 +559,7 @@ export default function App() {
           <TextPanel
             items={page?.items ?? []} selId={selId} err={err}
             onSelect={setSelId} onPatch={patchItem} onSnap={() => begin("items")} onDelete={deleteItem} onReclean={recleanItem} onDismiss={() => setErr("")}
-            boxBusy={boxBusy} onRetranslate={retranslateBox} onRedetect={redetectBox} onCommit={commitText} onRestore={restoreRevision} onStyleAll={applyStyleToAll} onToggleShape={toggleShape} onToggleSfx={toggleSfx} voiceNames={kb.voices.map((v) => v.name).filter(Boolean)} onReorder={reorderItems} onNudge={nudgeItemBy} onExportScript={exportScript}
+            boxBusy={boxBusy} onRetranslate={retranslateBox} onRedetect={redetectBox} onCommit={commitText} onRestore={restoreRevision} onStyleAll={applyStyleToAll} onToggleShape={toggleShape} onToggleSfx={toggleSfx} onCompare={setCompareId} voiceNames={kb.voices.map((v) => v.name).filter(Boolean)} onReorder={reorderItems} onNudge={nudgeItemBy} onExportScript={exportScript}
           />
         )}
       </div>
@@ -574,6 +576,10 @@ export default function App() {
         </footer>
       )}
 
+      {compareId && page && itemOf(compareId) && (
+        <CompareDialog item={itemOf(compareId)!} settings={settings} kb={kb} pageOriginals={page.items.map((i) => i.original)} onClose={() => setCompareId(null)}
+          onPick={(text) => { const it = itemOf(compareId)!; begin("items"); patchItem(it.id, { text, edited: false, history: addRevision(it.history, text, "retranslate") }); remember([{ src: it.original, to: text }]); setCompareId(null); }} />
+      )}
       {showKb && <KnowledgeDialog kb={kb} onChange={(n) => setKb(() => n)} onClose={() => setShowKb(false)} />}
       {showBatch && <BatchDialog pages={pages} runPage={batchPage} onExportFolder={exportAll} onExportZip={exportZip} onClose={() => setShowBatch(false)} />}
       {showSettings && <SettingsDialog settings={settings} onOpenKnowledge={() => { setShowSettings(false); setShowKb(true); }} onClose={() => setShowSettings(false)} onSave={(s) => { setSettings(s); void window.api.saveSettings(s); setShowSettings(false); }} />}

@@ -23,6 +23,7 @@ interface Props {
   onStyleAll(id: string): void;
   onToggleShape(id: string): void;
   onToggleSfx(id: string): void;
+  onCompare(id: string): void;
   voiceNames: string[];
   onReorder(fromId: string, toId: string): void;
   onNudge(id: string, dir: -1 | 1): void;
@@ -32,7 +33,7 @@ interface Props {
 const VIA: Record<Revision["via"], string> = { scan: "First translation", edit: "You edited", retranslate: "Translated again", redetect: "Read again", memory: "From memory", restore: "Restored", bulk: "Batch re-run" };
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDelete, onReclean, onDismiss, boxBusy, onRetranslate, onRedetect, onCommit, onRestore, onStyleAll, onToggleShape, onToggleSfx, voiceNames, onReorder, onNudge, onExportScript }: Props) {
+export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDelete, onReclean, onDismiss, boxBusy, onRetranslate, onRedetect, onCommit, onRestore, onStyleAll, onToggleShape, onToggleSfx, onCompare, voiceNames, onReorder, onNudge, onExportScript }: Props) {
   const drag = useRef<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const sel = items.find((i) => i.id === selId) ?? null;
@@ -84,6 +85,7 @@ export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDele
 
             <div className="prop-actions tight">
               <button className="btn" disabled={anyBusy || !sel.original.trim()} title={sel.original.trim() ? "Get a fresh translation of the original text (ignores the memory)" : "This box has no original text yet. Use Read again first."} onClick={() => onRetranslate(sel.id)}><Icon name="language" />{busyHere && boxBusy?.what === "translate" ? "Translating…" : "Translate again"}</button>
+              <button className="btn" disabled={anyBusy || !sel.original.trim()} title="Translate this box with two services and choose the better one" onClick={() => onCompare(sel.id)}>Compare</button>
               <button className="btn" disabled={anyBusy} title="Read only this box's area of the page again, then translate what is found" onClick={() => onRedetect(sel.id)}><Icon name="scan" />{busyHere && boxBusy?.what === "read" ? "Reading…" : "Read again"}</button>
             </div>
             {(sel.history?.length ?? 0) > 0 && sel.history![sel.history!.length - 1]!.via === "memory" && <p className="muted" style={{ margin: "0 0 8px", fontSize: 12 }}>Filled in from the translation memory.</p>}

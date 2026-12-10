@@ -195,6 +195,46 @@ function registerIpc() {
     return r.filePaths[0];
   });
 
+  // ---- watch a folder: new files are sent to the window, which translates them and sends the result back to be saved ----
+  let watch = null;
+  const stopWatch = () => { if (watch) { clearInterval(watch.timer); watch = null; } };
+  const WATCH_EXT = /\.(png|jpe?g|webp|bmp|gif|pdf|cbz|cbr|zip|rar)$/i;
+  ipcMain.handle("watch:pick", async (e, { title }) => {
+    const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title, properties: ["openDirectory", "createDirectory"] });
+    return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+  });
+  ipcMain.handle("watch:start", (e, { inDir, outDir, includeExisting }) => {
+    stopWatch();
+    if (!inDir || !outDir || !fs.existsSync(inDir)) throw new Error("Choose a folder to watch and a folder for the results.");
+    fs.mkdirSync(outDir, { recursive: true });
+    const wc = e.sender, seen = new Map(); // name -> { size, mtime, sent }
+    const list = () => fs.readdirSync(inDir, { withFileTypes: true }).filter((d) => d.isFile() && WATCH_EXT.test(d.name) && !/-translated\.[^.]+$/i.test(d.name));
+    if (!includeExisting) for (const d of list()) { const st = fs.statSync(path.join(inDir, d.name)); seen.set(d.name, { size: st.size, mtime: st.mtimeMs, sent: true }); }
+    const tick = () => {
+      try {
+        for (const d of list()) {
+          const full = path.join(inDir, d.name), st = fs.statSync(full), prev = seen.get(d.name);
+          if (prev && prev.sent && prev.size === st.size && prev.mtime === st.mtimeMs) continue;
+          // wait until the file has stopped growing (it may still be being copied)
+          if (!prev || prev.size !== st.size || prev.mtime !== st.mtimeMs) { seen.set(d.name, { size: st.size, mtime: st.mtimeMs, sent: false }); continue; }
+          prev.sent = true;
+          wc.send("watch:file", { name: d.name, data: fs.readFileSync(full) });
+        }
+      } catch (err) { wc.send("watch:error", String(err && err.message || err)); }
+    };
+    watch = { timer: setInterval(tick, 2000), outDir };
+    return true;
+  });
+  ipcMain.handle("watch:save", (_e, { name, data }) => {
+    if (!watch) throw new Error("Folder watching is not running.");
+    const base = path.basename(name), ext = path.extname(base), stem = base.slice(0, base.length - ext.length);
+    let target = path.join(watch.outDir, base), n = 2;
+    while (fs.existsSync(target)) target = path.join(watch.outDir, `${stem} (${n++})${ext}`);
+    fs.writeFileSync(target, Buffer.from(data));
+    return path.basename(target);
+  });
+  ipcMain.handle("watch:stop", () => { stopWatch(); return true; });
+
   ipcMain.handle("res:info", () => ({
     tessdata: fs.existsSync(path.join(RES, "tessdata", "jpn.traineddata")),
     models: fs.existsSync(path.join(RES, "models")) && fs.readdirSync(path.join(RES, "models")).length > 0,

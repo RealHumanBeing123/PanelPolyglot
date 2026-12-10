@@ -221,3 +221,21 @@ describe("archives", () => {
     expect(r[1]!.mime).toBe("image/jpeg");
   });
 });
+
+describe("exporters", () => {
+  const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+  it("builds a PDF with one page per image", async () => {
+    const { buildPdf } = await import("../src/lib/exporters");
+    const { PDFDocument } = await import("pdf-lib");
+    const bytes = await buildPdf([{ name: "a.png", data: png, mime: "image/png", w: 100, h: 150 }, { name: "b.png", data: png, mime: "image/png", w: 80, h: 80 }]);
+    const doc = await PDFDocument.load(bytes);
+    expect(doc.getPageCount()).toBe(2);
+    expect(doc.getPage(0).getSize()).toEqual({ width: 100, height: 150 });
+  });
+  it("builds a CBZ with numbered pages", async () => {
+    const { buildCbz } = await import("../src/lib/exporters");
+    const JSZip = (await import("jszip")).default;
+    const z = await JSZip.loadAsync(await buildCbz([{ name: "x.png", data: png, mime: "image/png", w: 1, h: 1 }, { name: "x.jpg", data: png, mime: "image/jpeg", w: 1, h: 1 }]));
+    expect(Object.keys(z.files)).toEqual(["001.png", "002.jpg"]);
+  });
+});

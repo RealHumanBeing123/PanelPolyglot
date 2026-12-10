@@ -13,12 +13,14 @@ interface Props {
   runPage(p: Page, o: BatchOptions, progress: (m: string) => void): Promise<string>;
   onExportFolder(): void;
   onExportZip(): void;
+  onExportCbz(): void;
+  onExportPdf(): void;
   onClose(): void;
 }
 
 const LABEL: Record<Status, string> = { queued: "Waiting", running: "Working…", done: "Done", skipped: "Skipped", error: "Failed" };
 
-export function BatchDialog({ pages, runPage, onExportFolder, onExportZip, onClose }: Props) {
+export function BatchDialog({ pages, runPage, onExportFolder, onExportZip, onExportCbz, onExportPdf, onClose }: Props) {
   const [mode, setMode] = useState<BatchMode>("translate");
   const [keepEdited, setKeepEdited] = useState(true);
   const [useMemory, setUseMemory] = useState(false);
@@ -103,6 +105,8 @@ export function BatchDialog({ pages, runPage, onExportFolder, onExportZip, onClo
           <span className="grow" />
           <button className="btn" disabled={running || pages.length < 1} onClick={onExportFolder}>Export folder</button>
           <button className="btn" disabled={running || pages.length < 1} onClick={onExportZip}>Export ZIP</button>
+          <button className="btn" disabled={running || pages.length < 1} onClick={onExportCbz} title="A comic book archive that comic readers open">Export CBZ</button>
+          <button className="btn" disabled={running || pages.length < 1} onClick={onExportPdf}>Export PDF</button>
           <button className="btn" disabled={running} onClick={onClose}>Close</button>
         </div>
       </div>

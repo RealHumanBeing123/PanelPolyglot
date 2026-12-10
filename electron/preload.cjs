@@ -16,5 +16,11 @@ contextBridge.exposeInMainWorld("api", {
   openImages: () => ipcRenderer.invoke("file:openImages"),
   saveFile: call("file:save"),
   saveFolder: call("file:saveFolder"),
+  watchPick: (title) => ipcRenderer.invoke("watch:pick", { title }),
+  watchStart: (a) => ipcRenderer.invoke("watch:start", a),
+  watchStop: () => ipcRenderer.invoke("watch:stop"),
+  watchSave: (a) => ipcRenderer.invoke("watch:save", a),
+  onWatchFile: (cb) => { const h = (_e, f) => cb(f); ipcRenderer.on("watch:file", h); return () => ipcRenderer.removeListener("watch:file", h); },
+  onWatchError: (cb) => { const h = (_e, m) => cb(m); ipcRenderer.on("watch:error", h); return () => ipcRenderer.removeListener("watch:error", h); },
   resourcesInfo: () => ipcRenderer.invoke("res:info"),
 });

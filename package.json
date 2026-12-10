@@ -87,6 +87,7 @@
   "author": "PanelPolyglot",
   "dependencies": {
     "node-unrar-js": "^2.0.2",
+    "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^4.10.38"
   }
 }

@@ -14,6 +14,12 @@ export interface Api {
   loadStore(name: "glossary" | "memory" | "voices" | "usage"): Promise<any>;
   saveStore(name: "glossary" | "memory" | "voices", data: unknown): Promise<void>;
   getSettings(): Promise<Partial<Settings>>;
+  watchPick(title: string): Promise<string | null>;
+  watchStart(a: { inDir: string; outDir: string; includeExisting: boolean }): Promise<boolean>;
+  watchStop(): Promise<boolean>;
+  watchSave(a: { name: string; data: Uint8Array }): Promise<string>;
+  onWatchFile(cb: (f: { name: string; data: Uint8Array }) => void): () => void;
+  onWatchError(cb: (m: string) => void): () => void;
   saveSettings(s: Settings): Promise<void>;
   openProject(): Promise<{ name: string; data: Uint8Array } | null>;
   openImages(): Promise<{ name: string; data: Uint8Array; mime: string }[]>;

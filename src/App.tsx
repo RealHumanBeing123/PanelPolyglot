@@ -2,6 +2,10 @@ import JSZip from "jszip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BatchDialog, type BatchOptions } from "./components/BatchDialog";
 import { expandFile } from "./lib/archive";
+import { canvasBytes, loadPage, renderPageCanvas } from "./lib/pageio";
+import { buildCbz, buildPdf, type OutPage } from "./lib/exporters";
+import { processFile } from "./lib/autoexport";
+import { WatchDialog, type WatchLog } from "./components/WatchDialog";
 import { CompareDialog } from "./components/CompareDialog";
 import { KnowledgeDialog } from "./components/KnowledgeDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
@@ -28,16 +32,6 @@ const sortPages = (ps: Page[]) => [...ps].sort((a, b) => {
   return na !== null ? -1 : nb !== null ? 1 : a.name.localeCompare(b.name);
 });
 
-async function loadPage(name: string, data: Uint8Array, mime: string): Promise<Page> {
-  const url = URL.createObjectURL(new Blob([data as BlobPart], { type: mime }));
-  const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(`Could not open ${name}`)); i.src = url; });
-  const mk = () => { const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight; return c; };
-  const orig = mk(), work = mk();
-  orig.getContext("2d")!.drawImage(img, 0, 0);
-  work.getContext("2d")!.drawImage(img, 0, 0);
-  URL.revokeObjectURL(url);
-  return { id: uid(), name: name.replace(/\.[^.]+$/, ""), w: img.naturalWidth, h: img.naturalHeight, orig, work, items: [], undo: [], analyzed: false };
-}
 
 export default function App() {
   const [pages, setPages] = useState<Page[]>([]);
@@ -372,12 +366,7 @@ export default function App() {
   }
 
   // ---- saving ----
-  function renderPage(p: Page): HTMLCanvasElement {
-    const c = document.createElement("canvas"); c.width = p.w; c.height = p.h;
-    const g = c.getContext("2d")!; g.drawImage(p.work, 0, 0);
-    for (const it of p.items) drawItem(g, it);
-    return c;
-  }
+  const renderPage = renderPageCanvas;
   const blobOf = (c: HTMLCanvasElement) => new Promise<Uint8Array>((res, rej) => c.toBlob(async (b) => (b ? res(new Uint8Array(await b.arrayBuffer())) : rej(new Error("Could not encode the image"))), `image/${fmt}`, 0.95));
   const ext = fmt === "jpeg" ? "jpg" : fmt;
   async function save() {
@@ -405,6 +394,55 @@ export default function App() {
       await window.api.saveFile({ name: "translated.zip", data, filters: [{ name: "ZIP", extensions: ["zip"] }] });
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(""); }
   }
+
+  async function exportPages(kind: "cbz" | "pdf") {
+    if (!pages.length) return; setBusy(kind === "pdf" ? "Building PDF…" : "Building CBZ…");
+    try {
+      await ensureFonts();
+      const out: OutPage[] = [];
+      const type = kind === "pdf" ? "image/jpeg" : `image/${fmt}`;
+      for (const p of pages) out.push({ name: `p.${kind === "pdf" ? "jpg" : ext}`, data: await canvasBytes(renderPage(p), type, 0.93), mime: type, w: p.w, h: p.h });
+      const data = kind === "pdf" ? await buildPdf(out) : await buildCbz(out);
+      await window.api.saveFile({ name: `translated.${kind}`, data, filters: [{ name: kind.toUpperCase(), extensions: [kind] }] });
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(""); }
+  }
+
+  // ---- watch a folder ----
+  const [showWatch, setShowWatch] = useState(false);
+  const [watch, setWatch] = useState<{ running: boolean; inDir: string; outDir: string; log: WatchLog[]; current: string }>({ running: false, inDir: "", outDir: "", log: [], current: "" });
+  const live = useRef({ settings, kb });
+  live.current = { settings, kb };
+  const watchQueue = useRef<{ name: string; data: Uint8Array }[]>([]);
+  const watchBusy = useRef(false);
+  const addLog = (kind: WatchLog["kind"], text: string) => setWatch((w) => ({ ...w, log: [...w.log, { at: Date.now(), kind, text }].slice(-60) }));
+  async function drainWatch() {
+    if (watchBusy.current) return;
+    watchBusy.current = true;
+    try {
+      for (let f = watchQueue.current.shift(); f; f = watchQueue.current.shift()) {
+        setWatch((w) => ({ ...w, current: f!.name }));
+        try {
+          const r = await processFile({ name: f.name, data: f.data, mime: "application/octet-stream" }, live.current.settings, window.api, live.current.kb, (m) => setWatch((w) => ({ ...w, current: m })));
+          const saved = await window.api.watchSave({ name: r.name, data: r.data });
+          remember(r.pairs);
+          addLog("done", `${f.name} → ${saved} (${r.boxes} text boxes)`);
+        } catch (e) { addLog("error", `${f.name}: ${e instanceof Error ? e.message : String(e)}`); }
+      }
+    } finally { watchBusy.current = false; setWatch((w) => ({ ...w, current: "" })); }
+  }
+  useEffect(() => {
+    const off1 = window.api.onWatchFile((f) => { addLog("info", `Found ${f.name}`); watchQueue.current.push(f); void drainWatch(); });
+    const off2 = window.api.onWatchError((m) => addLog("error", m));
+    return () => { off1(); off2(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  async function startWatch(inDir: string, outDir: string, includeExisting: boolean) {
+    try {
+      await window.api.watchStart({ inDir, outDir, includeExisting });
+      setWatch((w) => ({ ...w, running: true, inDir, outDir, log: [...w.log, { at: Date.now(), kind: "info", text: `Watching ${inDir}` }] }));
+    } catch (e) { addLog("error", e instanceof Error ? e.message : String(e)); }
+  }
+  async function stopWatch() { await window.api.watchStop(); watchQueue.current = []; setWatch((w) => ({ ...w, running: false })); addLog("info", "Stopped watching"); }
 
   // ---- keyboard ----
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -460,6 +498,7 @@ export default function App() {
           <button className="btn" disabled={!page || !!busy} onClick={() => page && scan(page)} title="Read and translate this page again"><Icon name="rescan" />Re-scan page</button>
           <button className="btn" onClick={() => setShowKb(true)} title="Glossary and translation memory"><Icon name="book" />Glossary</button>
           <button className="btn" disabled={!pages.length || !!busy} onClick={() => setShowBatch(true)} title="Re-run many pages and export"><Icon name="batch" />Batch</button>
+          <button className="btn" onClick={() => setShowWatch(true)} title="Translate new files in a folder automatically"><Icon name="scan" />{watch.running ? "Watching…" : "Watch folder"}</button>
           <div className="grow" />
           <label className="inline">Save as
             <select className="field sm" value={fmt} onChange={(e) => setFmt(e.target.value as typeof fmt)}><option value="png">PNG</option><option value="jpeg">JPG</option><option value="webp">WebP</option></select>
@@ -583,8 +622,9 @@ export default function App() {
         <CompareDialog item={itemOf(compareId)!} settings={settings} kb={kb} pageOriginals={page.items.map((i) => i.original)} onClose={() => setCompareId(null)}
           onPick={(text) => { const it = itemOf(compareId)!; begin("items"); patchItem(it.id, { text, edited: false, history: addRevision(it.history, text, "retranslate") }); remember([{ src: it.original, to: text }]); setCompareId(null); }} />
       )}
+      {showWatch && <WatchDialog state={watch} onStart={startWatch} onStop={stopWatch} onClose={() => setShowWatch(false)} />}
       {showKb && <KnowledgeDialog kb={kb} onChange={(n) => setKb(() => n)} onClose={() => setShowKb(false)} />}
-      {showBatch && <BatchDialog pages={pages} runPage={batchPage} onExportFolder={exportAll} onExportZip={exportZip} onClose={() => setShowBatch(false)} />}
+      {showBatch && <BatchDialog pages={pages} runPage={batchPage} onExportFolder={exportAll} onExportZip={exportZip} onExportCbz={() => exportPages("cbz")} onExportPdf={() => exportPages("pdf")} onClose={() => setShowBatch(false)} />}
       {showSettings && <SettingsDialog settings={settings} onOpenKnowledge={() => { setShowSettings(false); setShowKb(true); }} onClose={() => setShowSettings(false)} onSave={(s) => { setSettings(s); void window.api.saveSettings(s); setShowSettings(false); }} />}
       {showKeys && (
         <div className="modal-bg" onPointerDown={() => setShowKeys(false)}>

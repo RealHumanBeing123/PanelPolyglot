@@ -3,6 +3,7 @@
 const { app, BrowserWindow, protocol, ipcMain, dialog, safeStorage, Menu } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
+const updater = require("./updater.cjs");
 const { runInpaint, runOcr, runTranslate, isDemo } = require("./providers.cjs");
 
 protocol.registerSchemesAsPrivileged([
@@ -247,6 +248,11 @@ function registerIpc() {
   }));
 }
 
+/** The update checker (main process only) may reach GitHub's release files; nothing else is added. */
+function isUpdateHost(u) {
+  try { const h = new URL(u).hostname; return u.startsWith("https://") && (h === "github.com" || h === "api.github.com" || h.endsWith(".githubusercontent.com")); } catch { return false; }
+}
+
 function serve(root, rel) {
   const file = path.resolve(root, "." + rel);
   if (!file.startsWith(path.resolve(root) + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return new Response("Not found", { status: 404 });
@@ -269,8 +275,10 @@ app.whenReady().then(() => {
   // Only the app itself may be loaded; all internet calls go through the main process above.
   win.webContents.session.webRequest.onBeforeRequest((d, cb) => {
     const u = d.url;
-    cb({ cancel: !(u.startsWith("app://") || u.startsWith("data:") || u.startsWith("blob:") || u.startsWith("devtools:") || (DEV && (u.startsWith("http://localhost:5173") || u.startsWith("ws://localhost:5173")))) });
+    cb({ cancel: !(u.startsWith("app://") || isUpdateHost(u) || u.startsWith("data:") || u.startsWith("blob:") || u.startsWith("devtools:") || (DEV && (u.startsWith("http://localhost:5173") || u.startsWith("ws://localhost:5173")))) });
   });
+  updater.register(win);
+  try { if (readSettings().autoUpdate !== false) updater.checkOnStart(); } catch { updater.checkOnStart(); }
   if (DEV) win.loadURL("http://localhost:5173/");
   else win.loadURL("app://bundle/index.html");
 });

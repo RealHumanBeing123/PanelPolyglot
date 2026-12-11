@@ -98,6 +98,8 @@ export interface Settings {
   inpaint: "classic" | "clipdrop";
   /** the first-run tour has been shown */
   tourDone: boolean;
+  /** look for a new version when the app starts */
+  autoUpdate: boolean;
   fallbackOcr: string;
   fallbackTranslate: string;
 }
@@ -122,6 +124,7 @@ export const DEFAULT_SETTINGS: Settings = {
   contextAware: true,
   inpaint: "classic",
   tourDone: false,
+  autoUpdate: true,
   fallbackOcr: "",
   fallbackTranslate: "",
 };

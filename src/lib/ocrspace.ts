@@ -3,6 +3,7 @@
 import { dedupeLines, guessOrientation } from "./grouping";
 import type { Box, OcrLine, Settings } from "./types";
 
+export interface UpdateStatus { state: "idle" | "checking" | "available" | "none" | "downloading" | "ready" | "error" | "unsupported"; version?: string; percent?: number; message?: string }
 export interface Api {
   ocrSpace(args: { apiKey: string; language: string; engine: string; image: string }): Promise<any>;
   translateDeepL(args: { apiKey: string; texts: string[]; source: string; target: string }): Promise<string[]>;
@@ -15,6 +16,12 @@ export interface Api {
   loadStore(name: "glossary" | "memory" | "voices" | "usage"): Promise<any>;
   saveStore(name: "glossary" | "memory" | "voices", data: unknown): Promise<void>;
   getSettings(): Promise<Partial<Settings>>;
+  updateCheck(): Promise<UpdateStatus>;
+  updateDownload(): Promise<UpdateStatus>;
+  updateInstall(): Promise<boolean>;
+  updateStatus(): Promise<UpdateStatus>;
+  appVersion(): Promise<string>;
+  onUpdateStatus(cb: (s: UpdateStatus) => void): () => void;
   watchPick(title: string): Promise<string | null>;
   watchStart(a: { inDir: string; outDir: string; includeExisting: boolean }): Promise<boolean>;
   watchStop(): Promise<boolean>;

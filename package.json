@@ -82,10 +82,18 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "RealHumanBeing123",
+        "repo": "PanelPolyglot"
+      }
+    ]
   },
   "author": "PanelPolyglot",
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "node-unrar-js": "^2.0.2",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^4.10.38"

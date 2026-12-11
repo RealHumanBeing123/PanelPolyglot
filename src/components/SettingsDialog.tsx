@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { UpdateControls } from "./UpdateControls";
 import { testSetup, type TestResult } from "../lib/selftest";
 import { credsFor, isDemoCreds, providerById, usableServices, withCreds } from "../lib/providers";
 import { applyTheme } from "../lib/theme";
@@ -134,6 +135,16 @@ export function SettingsDialog({ settings, onSave, onClose, onOpenKnowledge }: P
           </>)}
           <label>Remove original text</label>
           <label style={{ display: "flex", gap: 8 }}><input type="checkbox" checked={s.autoClean} onChange={(e) => set("autoClean", e.target.checked)} /> Automatically wipe the old text after scanning</label>
+        </div>
+
+        <h3>Updates</h3>
+        <div className="form">
+          <label>This app</label>
+          <div>
+            <UpdateControls />
+            <label style={{ display: "flex", gap: 8, marginTop: 8 }}><input type="checkbox" checked={s.autoUpdate} onChange={(e) => set("autoUpdate", e.target.checked)} /> Look for a new version when the app starts</label>
+            <div className="hint">New versions come from the GitHub releases page of PanelPolyglot. Nothing is downloaded until you click Download. The portable version cannot update itself.</div>
+          </div>
         </div>
 
         <h3>Appearance</h3>

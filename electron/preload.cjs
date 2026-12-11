@@ -23,5 +23,11 @@ contextBridge.exposeInMainWorld("api", {
   watchSave: (a) => ipcRenderer.invoke("watch:save", a),
   onWatchFile: (cb) => { const h = (_e, f) => cb(f); ipcRenderer.on("watch:file", h); return () => ipcRenderer.removeListener("watch:file", h); },
   onWatchError: (cb) => { const h = (_e, m) => cb(m); ipcRenderer.on("watch:error", h); return () => ipcRenderer.removeListener("watch:error", h); },
+  updateCheck: () => ipcRenderer.invoke("update:check"),
+  updateDownload: () => ipcRenderer.invoke("update:download"),
+  updateInstall: () => ipcRenderer.invoke("update:install"),
+  updateStatus: () => ipcRenderer.invoke("update:status"),
+  appVersion: () => ipcRenderer.invoke("update:version"),
+  onUpdateStatus: (cb) => { const h = (_e, s) => cb(s); ipcRenderer.on("update:status", h); return () => ipcRenderer.removeListener("update:status", h); },
   resourcesInfo: () => ipcRenderer.invoke("res:info"),
 });

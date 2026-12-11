@@ -100,3 +100,14 @@ A table showing my personal ratings of the 5 different vibecoded projects using 
 ## Notes
 - OCR.space's free tier limits image size (1 MB); tall pages are automatically cut into overlapping tiles.
 - Shortcuts: V select · B brush · E eraser · X colour · [ ] size · O original · H hide menus · Ctrl+O/S/Z/Y.
+- More shortcuts: Alt+Down / Alt+Up next or previous box · Alt+T translate again · Alt+R read again · Alt+C compare · Ctrl+Shift+S / Ctrl+Shift+O save / open a project.
+
+## More features
+- **Projects** (`.ppproj`): save and reopen your work with every page, text box, edit and history.
+- **Script view**: drag lines to change reading order; export the script as CSV or TXT.
+- **Bubble outline fitting**, **sound-effect mode** (keep the original lettering and add a small translated note), **curved, slanted and vertically stacked text**, **layers** (hide / lock boxes), **eyedropper**.
+- **Context and character voices**: AI translators (Cohere, local AI) can be sent the whole page and a per-speaker style note.
+- **Compare**: translate one box with two services and keep the better one. **Spell check** underlines and **readability warnings** for text that shrank a lot.
+- **Open** images, PDFs, CBZ and CBR; **export** a folder, ZIP, CBZ or PDF; **Watch folder** translates new files automatically.
+- **Batch** shows a cost estimate first; **backup services** take over when one fails or runs out; **Test my setup** checks every key; optional **AI inpainting** (Clipdrop) for text over artwork.
+- **Updates**: the installed app can check GitHub releases (Settings -> Updates). The portable build cannot update itself.

@@ -6,6 +6,7 @@ import { expandFile } from "./lib/archive";
 import { canvasBytes, loadPage, renderPageCanvas } from "./lib/pageio";
 import { buildCbz, buildPdf, type OutPage } from "./lib/exporters";
 import { processFile } from "./lib/autoexport";
+import { describeUpdate } from "./components/UpdateControls";
 import { Tour } from "./components/Tour";
 import { WatchDialog, type WatchLog } from "./components/WatchDialog";
 import { CompareDialog } from "./components/CompareDialog";
@@ -417,6 +418,7 @@ export default function App() {
   const [loaded, setLoaded] = useState(false);
   const [showTour, setShowTour] = useState(false);
   const [notice, setNotice] = useState("");
+  useEffect(() => window.api.onUpdateStatus((u) => { if (u.state === "available" || u.state === "ready") setNotice(describeUpdate(u) + " Open Settings to update."); }), []);
   useEffect(() => { let t: ReturnType<typeof setTimeout>; const off = onFallback((m) => { setNotice(m); clearTimeout(t); t = setTimeout(() => setNotice(""), 15000); }); return () => { off(); clearTimeout(t); }; }, []);
   const [watch, setWatch] = useState<{ running: boolean; inDir: string; outDir: string; log: WatchLog[]; current: string }>({ running: false, inDir: "", outDir: "", log: [], current: "" });
   const live = useRef({ settings, kb });

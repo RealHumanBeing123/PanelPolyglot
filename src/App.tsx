@@ -126,7 +126,7 @@ export default function App() {
         const n = { ...it, ...patch };
         // moving, resizing or rotating by hand takes the text off the bubble outline and back to the plain box
         if (!("shape" in patch) && ["cx", "cy", "w", "h", "rot"].some((k) => k in patch)) delete n.shape;
-        const sizeAffecting = ["text", "font", "customFont", "lineHeight", "w", "h", "bold", "italic", "autoFit", "outline", "outlineWidth", "shape"].some((k) => k in patch);
+        const sizeAffecting = ["text", "font", "customFont", "lineHeight", "w", "h", "bold", "italic", "autoFit", "outline", "outlineWidth", "shape", "vertical", "curve"].some((k) => k in patch);
         if (n.autoFit && sizeAffecting && !("size" in patch)) n.size = fitFontSize(n);
         return n;
       }) };

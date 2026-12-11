@@ -26,6 +26,9 @@ export function cleanItem(r: any, i = 0): TextItem {
   };
   if (typeof r?.colorHex === "string") it.colorHex = r.colorHex;
   if (typeof r?.outlineHex === "string") it.outlineHex = r.outlineHex;
+  if (typeof r?.curve === "number" && r.curve) it.curve = r.curve;
+  if (typeof r?.skew === "number" && r.skew) it.skew = r.skew;
+  if (r?.vertical === true) it.vertical = true;
   if (typeof r?.lineHeight === "number") it.lineHeight = r.lineHeight;
   if (typeof r?.customFont === "string" && r.customFont) it.customFont = r.customFont;
   const sh = r?.shape;

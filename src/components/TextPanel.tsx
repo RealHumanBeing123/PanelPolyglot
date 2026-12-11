@@ -194,6 +194,19 @@ export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDele
             </div>
 
             <div className="prow">
+              <label htmlFor="pp-curve">Curve</label>
+              <input id="pp-curve" type="range" min={-100} max={100} step={5} value={sel.curve ?? 0} onPointerDown={onSnap} onChange={(e) => onPatch(sel.id, { curve: Number(e.target.value) || undefined })} />
+            </div>
+            <div className="prow">
+              <label htmlFor="pp-skew">Slant</label>
+              <input id="pp-skew" type="range" min={-40} max={40} step={1} value={sel.skew ?? 0} onPointerDown={onSnap} onChange={(e) => onPatch(sel.id, { skew: Number(e.target.value) || undefined })} />
+            </div>
+            <div className="prow">
+              <span className="lbl">Direction</span>
+              <label style={{ display: "flex", alignItems: "center", gap: 6 }}><input type="checkbox" checked={!!sel.vertical} onChange={(e) => set({ vertical: e.target.checked || undefined })} /> Stack letters vertically</label>
+            </div>
+
+            <div className="prow">
               <label htmlFor="pp-rot">Rotation</label>
               <div className="vals">
                 <input id="pp-rot" className="field sm" type="number" step={1} style={{ width: 72 }} value={Math.round(sel.rot * 10) / 10} onFocus={onSnap} onChange={(e) => onPatch(sel.id, { rot: Number(e.target.value) || 0 })} />

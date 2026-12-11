@@ -42,17 +42,47 @@ export interface Laid { lines: string[]; lh: number; /** page positions of each 
 export function layout(it: TextItem, size = it.size, c = mctx()): Laid {
   c.font = fontCss(it, size);
   const lh = size * lineHeightOf(it);
-  if (it.shape && !it.rot) {
+  if (it.shape && !it.rot && !it.vertical && !it.curve) {
     const w = wrapShaped(it.text, (t) => c.measureText(t).width, it.shape, it.cy, lh, PAD * 0.9);
     return { lines: w.lines, lh, ys: w.ys, xs: w.xs, widths: w.widths };
   }
   return { lines: wrapLines(c, it.text, it.w * PAD), lh };
 }
 
+/** Vertical text: one letter per row, new columns to the left when a column is full. */
+export function verticalColumns(text: string, size: number, h: number, lh: number): string[][] {
+  const cap = Math.max(1, Math.floor((h * 0.96) / (size * (lh > 1 ? 1 : lh) )));
+  const cols: string[][] = [];
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const chars = Array.from(word);
+    // a word starts a new column unless it still fits in the current one
+    const cur = cols[cols.length - 1];
+    if (!cur || cur.length + 1 + chars.length > cap) cols.push([]);
+    const col = cols[cols.length - 1]!;
+    if (col.length) col.push(" ");
+    for (const ch of chars) { if (col.length >= cap) { cols.push([]); } cols[cols.length - 1]!.push(ch); }
+  }
+  return cols;
+}
+
+function fitVertical(it: TextItem, c: CanvasRenderingContext2D): number {
+  let lo = 6, hi = Math.max(8, Math.min(it.w, it.h));
+  for (let i = 0; i < 18; i++) {
+    const mid = (lo + hi) / 2;
+    c.font = fontCss(it, mid);
+    const cols = verticalColumns(it.text, mid, it.h, 1);
+    const colW = mid * 1.15;
+    const wide = Math.max(0, ...cols.flat().map((ch) => c.measureText(ch).width));
+    if (cols.length * colW <= it.w * 0.96 && wide <= colW * 1.05) lo = mid; else hi = mid;
+  }
+  return Math.max(6, Math.floor(lo));
+}
+
 /** Largest font size (in image pixels) at which the text fits inside the box. */
 export function fitFontSize(it: TextItem): number {
   const c = mctx();
-  if (it.shape && !it.rot) {
+  if (it.vertical) return fitVertical(it, c);
+  if (it.shape && !it.rot && !it.curve) {
     const [a0, b0] = extentOf(it.shape);
     const a = a0 + (b0 - a0) * 0.07, b = b0 - (b0 - a0) * 0.07; // keep a margin from the outline
     let lo = 6, hi = Math.max(8, b - a);
@@ -81,10 +111,11 @@ export function fitFontSize(it: TextItem): number {
 /** Draws one text box onto `g` (coordinates are image pixels). */
 export function drawItem(g: CanvasRenderingContext2D, it: TextItem): void {
   if (!it.text.trim()) return;
-  const { lines, lh, ys, xs } = layout(it, it.size, g);
+  const { lines, lh, ys, xs } = it.vertical ? { lines: [] as string[], lh: it.size, ys: undefined, xs: undefined } : layout(it, it.size, g);
   g.save();
   g.translate(it.cx, it.cy);
   g.rotate((it.rot * Math.PI) / 180);
+  if (it.skew) g.transform(1, 0, Math.tan((it.skew * Math.PI) / 180), 1, 0, 0);
   g.font = fontCss(it, it.size);
   g.textAlign = "center";
   g.textBaseline = "middle";
@@ -95,6 +126,39 @@ export function drawItem(g: CanvasRenderingContext2D, it: TextItem): void {
   const posX = (i: number) => (xs ? xs[i]! - it.cx : 0);
   const fill = it.colorHex || (it.color === "black" ? "#000" : "#fff");
   const edge = it.outlineHex || (it.outline === "black" ? "#000" : "#fff");
+  const paint = (ch: string, x: number, y: number, rot = 0) => {
+    g.save(); g.translate(x, y); if (rot) g.rotate(rot);
+    if (it.outline !== "none") { g.lineWidth = Math.max(1, it.size * it.outlineWidth); g.strokeStyle = edge; g.strokeText(ch, 0, 0); }
+    g.fillStyle = fill; g.fillText(ch, 0, 0); g.restore();
+  };
+  if (it.vertical) {
+    const cols = verticalColumns(it.text, it.size, it.h, 1);
+    const colW = it.size * 1.15;
+    cols.forEach((col, ci) => {
+      const x = (cols.length - 1) / 2 * colW - ci * colW; // first column on the right
+      const y0 = -((col.length - 1) * it.size) / 2;
+      col.forEach((ch, k) => { if (ch !== " ") paint(ch, x, y0 + k * it.size); });
+    });
+    g.restore();
+    return;
+  }
+  const bend = ((it.curve ?? 0) / 100) * (Math.PI / 2); // total arc, in radians, for a line as wide as the box
+  if (bend) {
+    lines.forEach((line, i) => {
+      const y = posY(i), lw = g.measureText(line).width;
+      const phi = bend * Math.min(1.2, lw / Math.max(1, it.w)); // narrower lines bend less
+      if (Math.abs(phi) < 0.01) { paint(line, posX(i), y); return; }
+      const R = lw / phi; // signed: positive = arch (the ends curve down)
+      let pos = -lw / 2;
+      for (const ch of Array.from(line)) {
+        const cw = g.measureText(ch).width, mid = pos + cw / 2, a = mid / R;
+        paint(ch, R * Math.sin(a), y + R * (1 - Math.cos(a)), a);
+        pos += cw;
+      }
+    });
+    g.restore();
+    return;
+  }
   lines.forEach((line, i) => {
     const y = posY(i), x = posX(i);
     if (it.outline !== "none") {

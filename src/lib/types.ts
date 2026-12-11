@@ -39,6 +39,12 @@ export interface TextItem {
   /** Sound effect: the original lettering is kept and this box is a small note beside it. */
   /** who says this line (used by AI translators together with the character notes) */
   speaker?: string;
+  /** bend the text along an arc, -100 (valley) .. 100 (arch) */
+  curve?: number;
+  /** slant the text sideways, -40 .. 40 degrees */
+  skew?: number;
+  /** stack the letters top to bottom, columns read right to left */
+  vertical?: boolean;
   sfx?: boolean;
   /** where the box was before it became a note, so turning the mode off puts it back */
   sfxPrev?: { cx: number; cy: number; w: number; h: number; rot: number };

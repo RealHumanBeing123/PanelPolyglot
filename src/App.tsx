@@ -6,6 +6,7 @@ import { expandFile } from "./lib/archive";
 import { canvasBytes, loadPage, renderPageCanvas } from "./lib/pageio";
 import { buildCbz, buildPdf, type OutPage } from "./lib/exporters";
 import { processFile } from "./lib/autoexport";
+import { Tour } from "./components/Tour";
 import { WatchDialog, type WatchLog } from "./components/WatchDialog";
 import { CompareDialog } from "./components/CompareDialog";
 import { KnowledgeDialog } from "./components/KnowledgeDialog";
@@ -33,6 +34,9 @@ const sortPages = (ps: Page[]) => [...ps].sort((a, b) => {
   return na !== null ? -1 : nb !== null ? 1 : a.name.localeCompare(b.name);
 });
 
+
+/** On some keyboards Alt+letter arrives as another character; fall back to the physical key. */
+const dead = (e: KeyboardEvent, letter: string) => e.code === `Key${letter.toUpperCase()}`;
 
 export default function App() {
   const [pages, setPages] = useState<Page[]>([]);
@@ -67,7 +71,7 @@ export default function App() {
   const page = pages.find((p) => p.id === curId) ?? null;
   const rerender = () => force((n) => n + 1);
 
-  useEffect(() => { window.api.getSettings().then((s) => setSettings({ ...DEFAULT_SETTINGS, ...s })); ensureFonts().then(() => setFontsReady((n) => n + 1)); }, []);
+  useEffect(() => { window.api.getSettings().then((s) => { setSettings({ ...DEFAULT_SETTINGS, ...s }); setLoaded(true); if (!s?.tourDone) setShowTour(true); }).catch(() => setLoaded(true)); ensureFonts().then(() => setFontsReady((n) => n + 1)); }, []);
 
   const setKb = (fn: (k: Knowledge) => Knowledge) => { const n = fn(kbRef.current); kbRef.current = n; setKbState(n); };
   const remember = (pairs: { src: string; to: string }[]) => { if (pairs.length) setKb((k) => ({ ...k, memory: memoryRecord(k.memory, pairs) })); };
@@ -410,6 +414,8 @@ export default function App() {
 
   // ---- watch a folder ----
   const [showWatch, setShowWatch] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [showTour, setShowTour] = useState(false);
   const [notice, setNotice] = useState("");
   useEffect(() => { let t: ReturnType<typeof setTimeout>; const off = onFallback((m) => { setNotice(m); clearTimeout(t); t = setTimeout(() => setNotice(""), 15000); }); return () => { off(); clearTimeout(t); }; }, []);
   const [watch, setWatch] = useState<{ running: boolean; inDir: string; outDir: string; log: WatchLog[]; current: string }>({ running: false, inDir: "", outDir: "", log: [], current: "" });
@@ -451,6 +457,19 @@ export default function App() {
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
     const t = e.target as HTMLElement | null;
+    if (e.altKey && !e.ctrlKey && !e.metaKey && page) {
+      const k = e.key.toLowerCase();
+      const idx = page.items.findIndex((i) => i.id === selId);
+      if (k === "arrowdown" || k === "arrowup") {
+        e.preventDefault();
+        if (!page.items.length) return;
+        const next = k === "arrowdown" ? (idx + 1) % page.items.length : (idx <= 0 ? page.items.length - 1 : idx - 1);
+        setSelId(page.items[next]!.id); setEditingId(null); return;
+      }
+      if (selId && (k === "t" || dead(e, "t"))) { e.preventDefault(); void retranslateBox(selId); return; }
+      if (selId && (k === "r" || dead(e, "r"))) { e.preventDefault(); void redetectBox(selId); return; }
+      if (selId && (k === "c" || dead(e, "c"))) { e.preventDefault(); setCompareId(selId); return; }
+    }
     if (t && ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) && !(e.ctrlKey || e.metaKey)) return;
     if (t?.tagName === "TEXTAREA" && (e.ctrlKey || e.metaKey) && ["z", "y"].includes(e.key.toLowerCase())) return;
     const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
@@ -618,6 +637,7 @@ export default function App() {
           <div className="grow" />
           <span><span className="k">Reader</span>{readerName}</span>
           <span><span className="k">Translator</span>{translatorName}</span>
+          <button className="linkbtn" onClick={() => setShowTour(true)}>Tour</button>
           <button className="linkbtn" onClick={() => setShowKeys(true)}>Shortcuts</button>
         </footer>
       )}
@@ -626,6 +646,7 @@ export default function App() {
         <CompareDialog item={itemOf(compareId)!} settings={settings} kb={kb} pageOriginals={page.items.map((i) => i.original)} onClose={() => setCompareId(null)}
           onPick={(text) => { const it = itemOf(compareId)!; begin("items"); patchItem(it.id, { text, edited: false, history: addRevision(it.history, text, "retranslate") }); remember([{ src: it.original, to: text }]); setCompareId(null); }} />
       )}
+      {showTour && loaded && <Tour onDone={() => { setShowTour(false); if (!settings.tourDone) { const n = { ...settings, tourDone: true }; setSettings(n); void window.api.saveSettings(n); } }} />}
       {showWatch && <WatchDialog state={watch} onStart={startWatch} onStop={stopWatch} onClose={() => setShowWatch(false)} />}
       {showKb && <KnowledgeDialog kb={kb} onChange={(n) => setKb(() => n)} onClose={() => setShowKb(false)} />}
       {showBatch && <BatchDialog pages={pages} settings={settings} runPage={batchPage} onExportFolder={exportAll} onExportZip={exportZip} onExportCbz={() => exportPages("cbz")} onExportPdf={() => exportPages("pdf")} onClose={() => setShowBatch(false)} />}
@@ -635,7 +656,7 @@ export default function App() {
           <div className="modal" style={{ width: 460 }} role="dialog" aria-label="Keyboard shortcuts" onPointerDown={(e) => e.stopPropagation()}>
             <h2>Keyboard shortcuts</h2>
             <dl className="keys">
-              {([["V", "Select and edit text"], ["B", "Brush"], ["E", "Eraser"], ["X", "Switch brush colour"], ["[ and ]", "Smaller and larger brush"], ["T", "Add a text box"], ["O", "Show or hide the original page"], ["H", "Hide or show the panels"], ["Delete", "Delete the selected box"], ["Ctrl+O / Ctrl+S", "Open images / Save image"], ["Ctrl+Shift+O / Ctrl+Shift+S", "Open project / Save project"], ["Ctrl+Z / Ctrl+Y", "Undo / Redo"], ["Shift while resizing", "Keep proportions"], ["Shift while rotating", "Snap to 15 degrees"]] as const).map(([k, d]) => (
+              {([["V", "Select and edit text"], ["B", "Brush"], ["E", "Eraser"], ["X", "Switch brush colour"], ["[ and ]", "Smaller and larger brush"], ["T", "Add a text box"], ["O", "Show or hide the original page"], ["H", "Hide or show the panels"], ["Delete", "Delete the selected box"], ["Ctrl+O / Ctrl+S", "Open images / Save image"], ["Ctrl+Shift+O / Ctrl+Shift+S", "Open project / Save project"], ["Ctrl+Z / Ctrl+Y", "Undo / Redo"], ["Alt+Down / Alt+Up", "Next / previous text box"], ["Alt+T", "Translate the selected box again"], ["Alt+R", "Read the selected box again"], ["Alt+C", "Compare translations for the selected box"], ["Shift while resizing", "Keep proportions"], ["Shift while rotating", "Snap to 15 degrees"]] as const).map(([k, d]) => (
                 <div key={k} style={{ display: "contents" }}><dt><kbd>{k}</kbd></dt><dd>{d}</dd></div>
               ))}
             </dl>

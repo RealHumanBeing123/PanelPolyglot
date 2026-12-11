@@ -96,6 +96,8 @@ export interface Settings {
   /** a second service to continue with when the chosen one fails or runs out ("" = none) */
   /** how text over artwork is removed: the built-in method, or an AI inpainting service */
   inpaint: "classic" | "clipdrop";
+  /** the first-run tour has been shown */
+  tourDone: boolean;
   fallbackOcr: string;
   fallbackTranslate: string;
 }
@@ -119,6 +121,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sfxAuto: false,
   contextAware: true,
   inpaint: "classic",
+  tourDone: false,
   fallbackOcr: "",
   fallbackTranslate: "",
 };

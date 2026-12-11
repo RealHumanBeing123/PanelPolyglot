@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { testSetup, type TestResult } from "../lib/selftest";
 import { credsFor, isDemoCreds, providerById, usableServices, withCreds } from "../lib/providers";
 import { applyTheme } from "../lib/theme";
 import type { Settings } from "../lib/types";
@@ -13,6 +14,9 @@ export function SettingsDialog({ settings, onSave, onClose, onOpenKnowledge }: P
   useEffect(() => { window.api.resourcesInfo().then(setInfo).catch(() => setInfo(null)); }, []);
   const loadUsage = useCallback(() => { window.api.svcUsage({ deeplKey: s.deeplKey }).then(setUsage).catch(() => setUsage({ used: {}, live: null, month: "" })); }, [s.deeplKey]);
   useEffect(() => { loadUsage(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [tests, setTests] = useState<TestResult[] | null>(null);
+  const [testing, setTesting] = useState(false);
+  const runTests = async () => { setTesting(true); setTests([]); try { await testSetup(s, window.api, (r) => setTests((o) => [...(o ?? []), r])); } finally { setTesting(false); window.api.svcUsage({ deeplKey: s.deeplKey }).then(setUsage).catch(() => {}); } };
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS((o) => ({ ...o, [k]: v }));
   const close = () => { applyTheme(settings.theme); onClose(); }; // undo the live preview if cancelled
   const offlineOcr = s.ocrProvider === "tesseract", offlineTr = s.translateProvider === "opusmt";
@@ -93,6 +97,20 @@ export function SettingsDialog({ settings, onSave, onClose, onOpenKnowledge }: P
           <label>Glossary and memory</label>
           <div><button type="button" className="btn" onClick={onOpenKnowledge}>Open glossary and memory…</button></div>
           <div className="hint">The glossary (for example ルフィ → Luffy) is used with every translation service, whether or not memory is on.</div>
+        </div>
+
+        <h3>Test my setup</h3>
+        <div className="form">
+          <label>Check the keys</label>
+          <div>
+            <button type="button" className="btn" disabled={testing} onClick={runTests}>{testing ? "Testing…" : "Test my setup"}</button>
+            <div className="hint">Sends one tiny request to each chosen service (and its backup): a small test picture for readers, one short word for translators. This uses about one page or a few characters of the free allowance.</div>
+            {tests && (
+              <ul className="test-list" aria-live="polite">
+                {tests.map((t) => <li key={t.kind + t.id} className={t.ok ? "ok" : "bad"}><b>{t.ok ? "✓" : "✗"} {t.label}</b> <span className="muted">· {t.kind}</span><br />{t.detail}</li>)}
+              </ul>
+            )}
+          </div>
         </div>
 
         <h3>Usage</h3>

@@ -316,3 +316,10 @@ textarea.field.mono { font-family: Consolas, "Courier New", monospace; font-size
 .ltool.off { opacity: .55; }
 .tbox.locked { cursor: not-allowed; }
 .line-row .tr.dim { opacity: .5; text-decoration: line-through; }
+
+/* ---- test my setup ---- */
+.test-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; font-size: 12.5px; }
+.test-list li { padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line); }
+.test-list li.ok b { color: var(--ok, #1a7f37); }
+.test-list li.bad { border-color: var(--danger, #b3261e); }
+.test-list li.bad b { color: var(--danger, #b3261e); }

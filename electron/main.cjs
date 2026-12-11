@@ -86,8 +86,15 @@ function registerIpc() {
     form.append("scale", "true");
     form.append("detectOrientation", "false");
     form.append("base64Image", image);
-    let res = await timedFetch("https://api.ocr.space/parse/image", { method: "POST", body: form });
-    if (res.status >= 500) res = await timedFetch("https://api.ocr.space/parse/image", { method: "POST", body: form });
+    // OCR.space's free server is often busy: try up to 4 times, waiting a little longer each time.
+    let res = null, lastErr = null;
+    for (let i = 0; i < 4; i++) {
+      if (i) await new Promise((r) => setTimeout(r, [0, 1500, 4000, 8000][i]));
+      try { res = await timedFetch("https://api.ocr.space/parse/image", { method: "POST", body: form }); lastErr = null; } catch (e) { lastErr = e; res = null; continue; }
+      if (res.status < 500 && res.status !== 429) break;
+    }
+    if (!res) throw new Error(`OCR.space could not be reached (${(lastErr && lastErr.message) || "network error"}). Check your internet connection.`);
+    if (res.status >= 500 || res.status === 429) throw new Error(`OCR.space is busy or down right now (HTTP ${res.status}). This is on their side, not yours. Wait a minute and press Re-scan, or choose a Backup reader in Settings → Backup services so the app switches automatically.`);
     if (!res.ok) throw new Error(`OCR.space returned HTTP ${res.status}`);
     addUsage("ocrspace", 1, false);
     return await res.json();

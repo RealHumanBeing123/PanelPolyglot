@@ -308,3 +308,11 @@ textarea.field.mono { font-family: Consolas, "Courier New", monospace; font-size
 .estimate p { margin: 2px 0; font-size: 12.5px; }
 .estimate p.over { color: var(--danger, #b3261e); font-weight: 600; }
 .eyedrop { padding: 4px 6px; }
+
+/* ---- layers ---- */
+.layer-tools { display: flex; flex-direction: column; gap: 2px; flex: 0 0 auto; }
+.ltool { font-size: 11px; line-height: 1; cursor: pointer; color: var(--ink-3); border-radius: 4px; padding: 1px 2px; user-select: none; }
+.ltool:hover, .ltool:focus-visible { background: var(--line-2); color: var(--ink); }
+.ltool.off { opacity: .55; }
+.tbox.locked { cursor: not-allowed; }
+.line-row .tr.dim { opacity: .5; text-decoration: line-through; }

@@ -71,6 +71,7 @@ export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDele
           <span className="head-actions">
             <button className="linkbtn" title="Save every page's original text and translation as a spreadsheet" onClick={() => onExportScript("csv")}>CSV</button>
             <button className="linkbtn" title="Save every page's original text and translation as a text file" onClick={() => onExportScript("txt")}>TXT</button>
+            {items.some((x) => x.hidden || x.locked) && <button className="linkbtn" title="Show every box and unlock them all" onClick={() => { onSnap(); items.forEach((x) => { if (x.hidden || x.locked) onPatch(x.id, { hidden: undefined, locked: undefined }); }); }}>Show and unlock all</button>}
             <span className="n">{items.length}</span>
           </span></div>
         <div className="script-list">
@@ -79,8 +80,14 @@ export function TextPanel({ items, selId, err, onSelect, onPatch, onSnap, onDele
               onDragStart={() => { drag.current = it.id; }} onDragEnd={() => { drag.current = null; setOver(null); }}
               onDragOver={(e) => { e.preventDefault(); setOver(it.id); }} onDrop={(e) => { e.preventDefault(); if (drag.current) onReorder(drag.current, it.id); drag.current = null; setOver(null); }}>
               <span className="no">{i + 1}</span>
+              <span className="layer-tools">
+                <span role="button" tabIndex={0} className={`ltool ${it.hidden ? "off" : ""}`} aria-pressed={!!it.hidden} aria-label={it.hidden ? `Show box ${i + 1}` : `Hide box ${i + 1}`} title={it.hidden ? "Hidden: not shown or exported. Click to show." : "Hide this box (it is not exported while hidden)"}
+                  onClick={(e) => { e.stopPropagation(); onSnap(); onPatch(it.id, { hidden: !it.hidden || undefined }); }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onSnap(); onPatch(it.id, { hidden: !it.hidden || undefined }); } }}>{it.hidden ? "◌" : "●"}</span>
+                <span role="button" tabIndex={0} className={`ltool ${it.locked ? "on" : ""}`} aria-pressed={!!it.locked} aria-label={it.locked ? `Unlock box ${i + 1}` : `Lock box ${i + 1}`} title={it.locked ? "Locked: cannot be moved or resized on the page. Click to unlock." : "Lock this box so it cannot be moved by accident"}
+                  onClick={(e) => { e.stopPropagation(); onSnap(); onPatch(it.id, { locked: !it.locked || undefined }); }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onSnap(); onPatch(it.id, { locked: !it.locked || undefined }); } }}>{it.locked ? "🔒" : "🔓"}</span>
+              </span>
               <span className="txt">
-                <span className="tr">{it.text || <em className="muted">Empty</em>}{warnsOf(it).length > 0 && <span className="warn-dot" title={warnsOf(it).map((w) => w.text).join(" ")} role="img" aria-label="Warning: hard to read">!</span>}</span>
+                <span className={`tr ${it.hidden ? "dim" : ""}`}>{it.text || <em className="muted">Empty</em>}{warnsOf(it).length > 0 && <span className="warn-dot" title={warnsOf(it).map((w) => w.text).join(" ")} role="img" aria-label="Warning: hard to read">!</span>}</span>
                 <span className="src">{it.original || "Added by hand"}</span>
               </span>
             </button>

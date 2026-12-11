@@ -28,6 +28,8 @@ export function cleanItem(r: any, i = 0): TextItem {
   if (typeof r?.outlineHex === "string") it.outlineHex = r.outlineHex;
   if (typeof r?.curve === "number" && r.curve) it.curve = r.curve;
   if (typeof r?.skew === "number" && r.skew) it.skew = r.skew;
+  if (r?.hidden === true) it.hidden = true;
+  if (r?.locked === true) it.locked = true;
   if (r?.vertical === true) it.vertical = true;
   if (typeof r?.lineHeight === "number") it.lineHeight = r.lineHeight;
   if (typeof r?.customFont === "string" && r.customFont) it.customFont = r.customFont;

@@ -39,6 +39,9 @@ export interface TextItem {
   /** Sound effect: the original lettering is kept and this box is a small note beside it. */
   /** who says this line (used by AI translators together with the character notes) */
   speaker?: string;
+  /** layers: hidden boxes are not shown or exported; locked boxes cannot be moved or resized on the page */
+  hidden?: boolean;
+  locked?: boolean;
   /** bend the text along an arc, -100 (valley) .. 100 (arch) */
   curve?: number;
   /** slant the text sideways, -40 .. 40 degrees */

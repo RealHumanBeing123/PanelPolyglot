@@ -110,7 +110,7 @@ export function fitFontSize(it: TextItem): number {
 
 /** Draws one text box onto `g` (coordinates are image pixels). */
 export function drawItem(g: CanvasRenderingContext2D, it: TextItem): void {
-  if (!it.text.trim()) return;
+  if (!it.text.trim() || it.hidden) return;
   const { lines, lh, ys, xs } = it.vertical ? { lines: [] as string[], lh: it.size, ys: undefined, xs: undefined } : layout(it, it.size, g);
   g.save();
   g.translate(it.cx, it.cy);

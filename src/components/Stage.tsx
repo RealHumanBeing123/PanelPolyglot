@@ -78,6 +78,7 @@ export function Stage(p: Props) {
   function startDrag(e: React.PointerEvent, it: TextItem, mode: "move" | "rotate" | { sx: number; sy: number }) {
     e.preventDefault(); e.stopPropagation();
     p.onSelect(it.id);
+    if (it.locked) return; // locked layers can be selected but not dragged
     p.onBegin("items");
     const s = toImg(e);
     const start = { ...it };
@@ -145,15 +146,15 @@ export function Stage(p: Props) {
       {painting && cursor && (
         <div className="brushcursor" style={{ left: (cursor.x - p.brushSize / 2) * scale, top: (cursor.y - p.brushSize / 2) * scale, width: p.brushSize * scale, height: p.brushSize * scale }} />
       )}
-      {!p.showOriginal && page.items.map((it) => {
+      {!p.showOriginal && page.items.filter((it) => !it.hidden).map((it) => {
         const sel = p.selId === it.id;
         const editing = p.editingId === it.id;
         return (
           <div
             key={it.id}
-            className={`tbox ${sel ? "sel" : ""}`}
+            className={`tbox ${sel ? "sel" : ""} ${it.locked ? "locked" : ""}`}
             onPointerDown={(e) => startDrag(e, it, "move")}
-            onDoubleClick={() => p.onEdit(it.id)}
+            onDoubleClick={() => { if (!it.locked) p.onEdit(it.id); }}
             style={{
               left: it.cx * scale, top: it.cy * scale, width: it.w * scale, height: it.h * scale,
               transform: `translate(-50%, -50%) rotate(${it.rot}deg)`,
@@ -161,7 +162,7 @@ export function Stage(p: Props) {
             }}
           >
             {editing && <InlineEditor it={it} scale={scale} onChange={(text) => p.onPatch(it.id, { text })} onDone={() => p.onEdit(null)} onBegin={() => p.onBegin("items")} />}
-            {sel && !editing && (
+            {sel && !editing && !it.locked && (
               <>
                 <div className="rotline" />
                 <div className="rot" onPointerDown={(e) => startDrag(e, it, "rotate")} title="Rotate (hold Shift to snap)" />

@@ -88,14 +88,14 @@ A table showing my personal ratings of the 5 different vibecoded projects using 
 | UI looks      | 4                   |    5     |        5         | 1                  | 5                  | 4                  |
 | OCR detection | 5                   |    5     |        4         | 1                  | 5                  | 5                  |
 | Text extraction | 5                 |    5     |        3         | 1                  | 5                  | 5                  |
-| Translation   | 3                   |    4     |        2         | 1                  | 3                  | 3                  |
+| Translation   | 3                   |    4     |        2         | 1                  | 3                  | 4                  |
 | Text editing  | 5                   |    5     |        4         | 1                  | 4                  | 5                  |
 | Cleaning      | 4                   |    4     |        3         | 1                  | 5                  | 5                  |
-| File formats  | 5                   |    5     |         5        | 5                  | 5                  | 5                  |
+| File formats  | 5                   |    5     |         5        | 1                  | 5                  | 5                  |
 | Ease of use   | 5                   |    3     |         5        | 1                  | 4                  | 5                  |
-| Misc Features | 3                   |    4     |         5        | 1                  | 2                  | 4                  |
+| Misc Features | 3                   |    3     |         3        | 1                  | 2                  | 5                  |
 | Set up        | 4                   |    4     |         5        | 1                  | 5                  | 4                  |
-|Total          | 43/50               |   44/50  |       41/50      |     14/50          |  43/50             | 45/50              |
+|Total          | 43/50               |   42/50  |       39/50      |     10/50          |  43/50             | 47/50              |
 
 ## Notes
 - OCR.space's free tier limits image size (1 MB); tall pages are automatically cut into overlapping tiles.

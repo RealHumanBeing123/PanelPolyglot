@@ -22,7 +22,8 @@ import { analyzePage, boxArea, cleanBox, disableSfx, enableSfx, redetectItem, re
 import { providerById } from "./lib/providers";
 import { buildProject, parseProject } from "./lib/project";
 import { bubbleShape } from "./lib/shape";
-import type { RGBA } from "./lib/cleaner";
+import { clipBox, growMask, redrawMasked, type RGBA } from "./lib/cleaner";
+import { aiInpaintWindow, inpaintReady } from "./lib/inpaint";
 import { moveItem, nudgeItem, scriptToCsv, scriptToText } from "./lib/script";
 import { drawItem, fitFontSize } from "./lib/render";
 import { DEFAULT_SETTINGS, type Page, type Revision, type Settings, type TextItem } from "./lib/types";
@@ -249,6 +250,35 @@ export default function App() {
     if (it.original && rev.text.trim()) remember([{ src: it.original, to: rev.text }]);
   }
   /** Sound-effect mode: keep the original lettering and show the translation as a small note beside it. */
+  /** The Inpaint brush: redraws whatever was painted over, with AI when a Clipdrop key is set (falls back to the built-in method). */
+  async function inpaintStroke(maskCanvas: HTMLCanvasElement) {
+    if (!page) return;
+    const full = maskCanvas.getContext("2d")!.getImageData(0, 0, page.w, page.h).data;
+    let x0 = page.w, y0 = page.h, x1 = -1, y1 = -1;
+    for (let y = 0; y < page.h; y++) for (let x = 0; x < page.w; x++) if (full[(y * page.w + x) * 4 + 3]! > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) return;
+    const grow = 2;
+    const win = clipBox({ x: x0 - grow, y: y0 - grow, w: x1 - x0 + 1 + 2 * grow, h: y1 - y0 + 1 + 2 * grow }, page.w, page.h);
+    let mask: Uint8Array = new Uint8Array(win.w * win.h);
+    for (let y = 0; y < win.h; y++) for (let x = 0; x < win.w; x++) if (full[((win.y + y) * page.w + win.x + x) * 4 + 3]! > 40) mask[y * win.w + x] = 1;
+    mask = growMask(mask, win.w, win.h, grow); // cover the soft edge of the stroke
+    begin("paint");
+    const g = page.work.getContext("2d")!;
+    let ai = false;
+    if (inpaintReady(settings)) {
+      setBusy("Redrawing with AI…");
+      try { ai = (await aiInpaintWindow(page, page.work, win, mask, settings, window.api)) === "ai"; }
+      catch (e) { setNotice(`AI inpainting failed (${e instanceof Error ? e.message : String(e)}). The built-in method was used instead.`); }
+      finally { setBusy(""); }
+    }
+    if (!ai) {
+      const d = g.getImageData(0, 0, page.w, page.h);
+      redrawMasked(d as unknown as RGBA, win, mask);
+      g.putImageData(d, 0, 0);
+    }
+    rerender();
+  }
+
   function toggleSfx(id: string) {
     const it = itemOf(id);
     if (!page || !it) return;
@@ -487,6 +517,7 @@ export default function App() {
     else if (k === "v") setTool("select");
     else if (k === "b") setTool("brush");
     else if (k === "e") setTool("eraser");
+    else if (k === "i") setTool("inpaint");
     else if (k === "x") setBrushColor((c) => (c === "white" ? "black" : "white"));
     else if (k === "[") setBrushSize((b) => Math.max(1, b - 5));
     else if (k === "]") setBrushSize((b) => Math.min(500, b + 5));
@@ -506,7 +537,7 @@ export default function App() {
   const translatorName = ({ mymemory: "MyMemory", ollama: "Ollama (local AI)", opusmt: "Offline (Opus-MT)" } as Record<string, string>)[settings.translateProvider] ?? providerById(settings.translateProvider)?.label ?? settings.translateProvider;
   const painting = tool !== "select";
   const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "es"}`;
-  const TOOLS = [["select", "V", "Select and edit text"], ["brush", "B", "Brush"], ["eraser", "E", "Eraser (paints the original back)"]] as const;
+  const TOOLS = [["select", "V", "Select and edit text"], ["brush", "B", "Brush"], ["eraser", "E", "Eraser (paints the original back)"], ["inpaint", "I", "Inpaint brush (redraws what you paint over from its surroundings)"]] as const;
 
   return (
     <div className="app">
@@ -590,6 +621,7 @@ export default function App() {
                     <input className="field sm" type="number" min={1} max={500} value={brushSize} style={{ width: 64 }} onChange={(e) => setBrushSize(Math.max(1, Number(e.target.value) || 1))} />
                   </label>
                   {tool === "eraser" && <span className="muted">Paints the original picture back.</span>}
+                  {tool === "inpaint" && <span className="muted">{inpaintReady(settings) ? "Paint over something and it is redrawn by AI." : "Paint over something and it is redrawn from the area around it."}</span>}
                 </>
               )}
               <div className="grow" />
@@ -611,7 +643,7 @@ export default function App() {
             ) : (
               <div onPointerDown={(e) => e.stopPropagation()} style={{ position: "relative", width: zoom === "fit" ? "100%" : undefined, maxWidth: zoom === "fit" ? 1100 : undefined }}>
                 <Stage
-                  page={page} zoom={zoom} tool={tool} brushColor={brushColor} brushSize={brushSize}
+                  page={page} zoom={zoom} tool={tool} brushColor={brushColor} brushSize={brushSize} onInpaint={inpaintStroke}
                   selId={selId} editingId={editingId} showOriginal={showOriginal} fontsReady={fontsReady}
                   onSelect={setSelId} onEdit={setEditingId} onPatch={patchItem} onBegin={begin}
                 />

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addRevision, applyGlossary, glossaryFromText, glossaryHint, memoryLookup, memoryRecord, normKey, EMPTY_KB, voiceNote, pageContextNote } from "../src/lib/knowledge";
+import { cleanRegion, redrawMasked } from "../src/lib/cleaner";
 import { describeNeed, estimateBatch } from "../src/lib/estimate";
 import { pagesFromEntries } from "../src/lib/archive";
 import { boxWarnings } from "../src/lib/checks";
@@ -261,5 +262,28 @@ describe("batch estimate", () => {
     const s = { ...DEFAULT_SETTINGS, translateProvider: "mymemory", ocrProvider: "google_vision" } as any;
     const r = estimateBatch([pg([], false), pg(["a"])], "translate", s, null).find((n) => n.what === "reading")!;
     expect(r.need).toBe(1);
+  });
+});
+
+describe("cleaning keeps outlines", () => {
+  const mkimg = (W: number, H: number): any => { const data = new Uint8ClampedArray(W * H * 4).fill(255); return { data, width: W, height: H }; };
+  const px = (img: any, x: number, y: number) => img.data[(y * img.width + x) * 4]!;
+  const dark = (img: any, x0: number, y0: number, w: number, h: number) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const j = (y * img.width + x) * 4; img.data[j] = img.data[j + 1] = img.data[j + 2] = 0; } };
+  it("erases the text but not a border line that runs through the window", () => {
+    const img = mkimg(200, 120);
+    dark(img, 70, 40, 6, 20); dark(img, 90, 45, 6, 15); // "letters"
+    dark(img, 0, 73, 200, 3);                           // a long border just under the text box, inside the padded window
+    const box = { x: 60, y: 35, w: 50, h: 30 };
+    cleanRegion(img, box);
+    expect(px(img, 72, 50)).toBe(255);   // letter gone
+    expect(px(img, 100, 74)).toBe(0);    // border still there
+    expect(px(img, 30, 74)).toBe(0);
+  });
+  it("redrawMasked fills a flat area with its colour", () => {
+    const img = mkimg(60, 60); dark(img, 20, 20, 10, 10);
+    const win = { x: 15, y: 15, w: 30, h: 30 }; const mask = new Uint8Array(900);
+    for (let y = 3; y < 17; y++) for (let x = 3; x < 17; x++) mask[y * 30 + x] = 1;
+    expect(redrawMasked(img, win, mask).flat).toBe(true);
+    expect(px(img, 24, 24)).toBe(255);
   });
 });

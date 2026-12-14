@@ -147,6 +147,53 @@ function inpaint(img: RGBA, win: Box, mask: Uint8Array) {
   }
 }
 
+/**
+ * Finds long dark/coloured strokes that run into the edge of the window (bubble outlines, panel borders, neighbouring art)
+ * so they are left alone. Text letters sit inside the box and do not reach the edge of the window.
+ */
+function outlinePixels(mask: Uint8Array, w: number, h: number): Uint8Array {
+  const seen = new Uint8Array(w * h), keep = new Uint8Array(w * h);
+  const stack: number[] = [];
+  for (let start = 0; start < mask.length; start++) {
+    if (!mask[start] || seen[start]) continue;
+    const comp: number[] = [];
+    let x0 = w, x1 = 0, y0 = h, y1 = 0, touches = false;
+    stack.push(start); seen[start] = 1;
+    while (stack.length) {
+      const i = stack.pop()!; comp.push(i);
+      const x = i % w, y = (i / w) | 0;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) touches = true;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const j = ny * w + nx;
+        if (mask[j] && !seen[j]) { seen[j] = 1; stack.push(j); }
+      }
+    }
+    const long = Math.max(x1 - x0 + 1, y1 - y0 + 1), thickness = comp.length / long;
+    // an outline is a long, thin stroke that runs into the edge; a fat blob is a background that merely differs from its ring
+    if (touches && (long > Math.min(w, h) * 0.6 || long > Math.max(w, h) * 0.6) && thickness <= Math.max(5, Math.min(w, h) * 0.15)) for (const i of comp) keep[i] = 1;
+  }
+  return keep;
+}
+
+/** Fills the pixels of `mask` (1 = redraw) inside `win` from what is around them. Flat colour for a flat background, otherwise ring by ring. */
+export function redrawMasked(img: RGBA, win: Box, mask: Uint8Array): { flat: boolean } {
+  const { data, width: W } = img;
+  const bg = estimateBackground(img, win);
+  if (bg.flat) {
+    for (let y = 0; y < win.h; y++) for (let x = 0; x < win.w; x++) {
+      if (!mask[y * win.w + x]) continue;
+      const j = ((win.y + y) * W + (win.x + x)) * 4;
+      data[j] = bg.color[0]; data[j + 1] = bg.color[1]; data[j + 2] = bg.color[2]; data[j + 3] = 255;
+    }
+  } else inpaint(img, win, mask);
+  return { flat: bg.flat };
+}
+
+export { dilate as growMask };
+
 export interface CleanResult { flat: boolean; coverage: number; bg: [number, number, number]; /** the area that was looked at and which pixels in it were text (1 = text); only when text was found */ win?: Box; mask?: Uint8Array }
 
 /**
@@ -177,8 +224,13 @@ export function cleanRegion(img: RGBA, box: Box): CleanResult {
   let count = 0;
   for (let i = 0; i < mask.length; i++) if (dist[i]! > thr) { mask[i] = 1; count++; }
   if (!count) return { flat: bg.flat, coverage: 0, bg: bg.color };
+  const outline = outlinePixels(mask, win.w, win.h); // keep bubble borders and neighbouring art untouched
+  const bx0 = Math.floor(box.x - win.x), by0 = Math.floor(box.y - win.y), bx1 = Math.ceil(box.x + box.w - win.x), by1 = Math.ceil(box.y + box.h - win.y);
+  for (let y = Math.max(0, by0); y < Math.min(win.h, by1); y++) for (let x = Math.max(0, bx0); x < Math.min(win.w, bx1); x++) outline[y * win.w + x] = 0; // the OCR box itself is text, always cleaned
+  for (let i = 0; i < mask.length; i++) if (outline[i]) mask[i] = 0;
   const r = clamp(Math.round(Math.min(box.w, box.h) / 40), 2, 5);
   mask = dilate(mask, win.w, win.h, r);
+  for (let i = 0; i < mask.length; i++) if (outline[i]) mask[i] = 0;
   let covered = 0;
   for (let i = 0; i < mask.length; i++) if (mask[i]) covered++;
 

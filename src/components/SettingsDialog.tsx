@@ -134,7 +134,7 @@ export function SettingsDialog({ settings, onSave, onClose, onOpenKnowledge }: P
             {isDemoCreds(credsFor(s, "clipdrop")) && <div className="hint note demo" role="status">Demo mode: simulated, nothing is sent to the internet and the built-in result is used.</div>}
           </>)}
           <label>Remove original text</label>
-          <label style={{ display: "flex", gap: 8 }}><input type="checkbox" checked={s.autoClean} onChange={(e) => set("autoClean", e.target.checked)} /> Automatically wipe the old text after scanning</label>
+          <label style={{ display: "flex", gap: 8 }}><input type="checkbox" checked={s.autoClean} onChange={(e) => set("autoClean", e.target.checked)} /> Replace the original text with a clean fill after scanning (turn off to leave the original text in place, and clean by hand with the Eraser / Inpaint brush)</label>
         </div>
 
         <h3>Updates</h3>

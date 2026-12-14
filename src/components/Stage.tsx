@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { drawItem, fontCss, layout, lineHeightOf } from "../lib/render";
 import type { Page, TextItem } from "../lib/types";
 
-export type Tool = "select" | "brush" | "eraser";
+export type Tool = "select" | "brush" | "eraser" | "inpaint";
 
 interface Props {
   page: Page;
@@ -18,6 +18,8 @@ interface Props {
   onEdit(id: string | null): void;
   onPatch(id: string, patch: Partial<TextItem>): void;
   onBegin(kind: "items" | "paint"): void;
+  /** the Inpaint tool: called when the person lifts the pen, with a page-sized canvas whose painted pixels are the area to redraw */
+  onInpaint(mask: HTMLCanvasElement): void;
 }
 
 const HANDLES = [
@@ -108,8 +110,28 @@ export function Stage(p: Props) {
   }
 
   // ---- brush / eraser (eraser puts the original picture back) ----
+  const maskRef = useRef<HTMLCanvasElement>(null);
+  function startMask(e: React.PointerEvent<HTMLDivElement>) {
+    e.preventDefault(); e.stopPropagation();
+    const c = maskRef.current!; c.width = page.w; c.height = page.h;
+    const g = c.getContext("2d")!;
+    g.clearRect(0, 0, c.width, c.height);
+    g.lineWidth = p.brushSize; g.lineCap = g.lineJoin = "round"; g.strokeStyle = g.fillStyle = "#e0359a";
+    let last = toImg(e);
+    g.beginPath(); g.arc(last.x, last.y, p.brushSize / 2, 0, Math.PI * 2); g.fill();
+    const move = (ev: PointerEvent) => { const q = toImg(ev); g.beginPath(); g.moveTo(last.x, last.y); g.lineTo(q.x, q.y); g.stroke(); last = q; setCursor(q); };
+    const up = () => {
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
+      const copy = document.createElement("canvas"); copy.width = c.width; copy.height = c.height; copy.getContext("2d")!.drawImage(c, 0, 0);
+      c.getContext("2d")!.clearRect(0, 0, c.width, c.height);
+      p.onInpaint(copy);
+    };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  }
+
   function startPaint(e: React.PointerEvent<HTMLDivElement>) {
     if (p.tool === "select") return;
+    if (p.tool === "inpaint") { startMask(e); return; }
     e.preventDefault(); e.stopPropagation();
     p.onBegin("paint");
     const g = page.work.getContext("2d")!;
@@ -136,6 +158,7 @@ export function Stage(p: Props) {
     <div ref={stageRef} className="stage" style={{ width, aspectRatio: `${page.w}/${page.h}` }}>
       <div ref={holderRef} className="layer" />
       <canvas ref={textRef} className="layer" style={{ pointerEvents: "none", zIndex: 2 }} />
+      <canvas ref={maskRef} className="layer" aria-hidden="true" style={{ pointerEvents: "none", zIndex: 4, opacity: 0.5 }} />
       <div
         className="layer"
         onPointerDown={(e) => { if (painting) startPaint(e); else p.onSelect(null); }}
